@@ -31,10 +31,21 @@ Oferecer ferramentas de alta qualidade para upscale, restauração, redução de
 - **Manual Control** — permite ajustar modelo, escala, tiles e parâmetros disponíveis.
 
 ## Estado atual
-Fase inicial: estruturação da arquitetura e validação de compatibilidade. Nenhum modelo é considerado definitivo até passar por testes de qualidade, desempenho, memória e compatibilidade em dispositivos reais.
+
+A primeira trilha de foto já possui:
+- Decodificação regional com correção das oito orientações EXIF.
+- Pipeline sequencial em tiles com sobreposição, cancelamento e liberação explícita de bitmaps.
+- Escrita incremental em arquivo RGBA temporário e exportação PNG em streaming via SAF.
+- Runtime ONNX Android com CPU/XNNPACK/NNAPI e fallback para CPU.
+- Adaptador ONNX float32 NCHW RGB/BGR.
+- AI Model Hub inicial com download HTTPS e verificação SHA-256.
+- Primeiro modelo fotográfico cadastrado: Real-ESRGAN x4plus FP32 ONNX (4x, aproximadamente 67 MB, BSD-3-Clause).
+- Tela de teste de inferência 4x e fluxo inicial de processamento local de foto para PNG.
+
+O fluxo de foto está em validação contínua no GitHub Actions e ainda precisa de testes funcionais em aparelhos reais. Vídeo, Face Lab, processamento em segundo plano e histórico ainda estão pendentes. Não presumimos aceleração GPU/NPU sem medições no dispositivo.
 
 ## Compatibilidade
-A versão mínima do Android e os backends de inferência serão definidos após a matriz de testes. Recursos avançados poderão variar conforme CPU, GPU, RAM, drivers e versão do Android.
+MinSdk 26 (Android 8.0), compile/target SDK 35. Os backends e recursos disponíveis variam conforme ABI, CPU, RAM, drivers e versão do Android. NNAPI é solicitado a partir do Android 8.1; XNNPACK é aceleração de CPU. Recursos avançados precisam de validação por aparelho.
 
 ## Licença
 A definir.
