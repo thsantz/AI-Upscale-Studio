@@ -113,26 +113,26 @@ class OnnxBitmapTileInference(
                     require(outputData.remaining() >= expectedValues) {
                         "O tensor de saída contém menos valores que o esperado."
                     }
-                    val pixels = IntArray(outputPlane)
-                    for (y in 0 until expectedHeight) {
-                        if (y % 32 == 0) coroutineContext.ensureActive()
-                        for (x in 0 until expectedWidth) {
-                        val index = y * expectedWidth + x
-                        val first = outputData.get(index)
-                        val green = outputData.get(outputPlane + index)
-                        val third = outputData.get(outputPlane * 2 + index)
-                        val redValue = if (spec.channelOrder == ModelChannelOrder.RGB) first else third
-                        val blueValue = if (spec.channelOrder == ModelChannelOrder.RGB) third else first
-                        val red = ((redValue * spec.outputScale + spec.outputBias).roundToInt()).coerceIn(0, 255)
-                        val greenValue = ((green * spec.outputScale + spec.outputBias).roundToInt()).coerceIn(0, 255)
-                        val blue = ((blueValue * spec.outputScale + spec.outputBias).roundToInt()).coerceIn(0, 255)
-                        pixels[index] = Color.rgb(red, greenValue, blue)
-                        }
-                    }
-                    coroutineContext.ensureActive()
                     val outputBitmap = Bitmap.createBitmap(expectedWidth, expectedHeight, Bitmap.Config.ARGB_8888)
                     try {
-                        outputBitmap.setPixels(pixels, 0, expectedWidth, 0, 0, expectedWidth, expectedHeight)
+                        val rowPixels = IntArray(expectedWidth)
+                        for (y in 0 until expectedHeight) {
+                            coroutineContext.ensureActive()
+                            val rowOffset = y * expectedWidth
+                            for (x in 0 until expectedWidth) {
+                                val index = rowOffset + x
+                                val first = outputData.get(index)
+                                val green = outputData.get(outputPlane + index)
+                                val third = outputData.get(outputPlane * 2 + index)
+                                val redValue = if (spec.channelOrder == ModelChannelOrder.RGB) first else third
+                                val blueValue = if (spec.channelOrder == ModelChannelOrder.RGB) third else first
+                                val red = ((redValue * spec.outputScale + spec.outputBias).roundToInt()).coerceIn(0, 255)
+                                val greenValue = ((green * spec.outputScale + spec.outputBias).roundToInt()).coerceIn(0, 255)
+                                val blue = ((blueValue * spec.outputScale + spec.outputBias).roundToInt()).coerceIn(0, 255)
+                                rowPixels[x] = Color.rgb(red, greenValue, blue)
+                            }
+                            outputBitmap.setPixels(rowPixels, 0, expectedWidth, 0, y, expectedWidth, 1)
+                        }
                         outputBitmap
                     } catch (failure: Throwable) {
                         outputBitmap.recycle()
