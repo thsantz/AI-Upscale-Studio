@@ -242,6 +242,7 @@ private fun StudioHome() {
                 Text("AI Model Hub", style = MaterialTheme.typography.titleLarge)
                 Text(modelAsset.descriptor.displayName, style = MaterialTheme.typography.titleMedium)
                 Text("Super-resolução fotográfica 4x • ONNX FP32 • aproximadamente 67 MB")
+                Text("RAM recomendada: pelo menos ${formatBytes(modelAsset.minimumRecommendedRamBytes)} • blocos de ${modelAsset.recommendedTileEdge}px")
                 Text("Licença: ${modelAsset.descriptor.licenseName}")
                 Text("O modelo é baixado para o armazenamento privado do app e verificado por SHA-256 antes de ser ativado.")
                 Text(modelStatus, style = MaterialTheme.typography.bodySmall)
