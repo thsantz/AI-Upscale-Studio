@@ -16,6 +16,7 @@ data class ImageInspection(
     val height: Int,
     val exifOrientation: Int,
     val rotationDegrees: Int,
+    val isMirrored: Boolean,
     val estimatedDecodedBytes: Long,
     val estimatedFourXOutputBytes: Long,
     val warnings: List<String>
@@ -47,6 +48,12 @@ object ImageInspector {
                 runCatching { ExifInterface(stream).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL) }
                     .getOrDefault(ExifInterface.ORIENTATION_NORMAL)
             } ?: ExifInterface.ORIENTATION_NORMAL
+            val isMirrored = exifOrientation in setOf(
+                ExifInterface.ORIENTATION_FLIP_HORIZONTAL,
+                ExifInterface.ORIENTATION_FLIP_VERTICAL,
+                ExifInterface.ORIENTATION_TRANSPOSE,
+                ExifInterface.ORIENTATION_TRANSVERSE
+            )
             val rotationDegrees = when (exifOrientation) {
                 ExifInterface.ORIENTATION_ROTATE_90, ExifInterface.ORIENTATION_TRANSPOSE -> 90
                 ExifInterface.ORIENTATION_ROTATE_180 -> 180
@@ -77,6 +84,7 @@ object ImageInspector {
                 height = height,
                 exifOrientation = exifOrientation,
                 rotationDegrees = rotationDegrees,
+                isMirrored = isMirrored,
                 estimatedDecodedBytes = decoded,
                 estimatedFourXOutputBytes = outputBytes,
                 warnings = warnings
