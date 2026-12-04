@@ -26,6 +26,9 @@ class RawRgbaTileSink(
     private var output: RandomAccessFile? = null
     private var outputWidth = 0
     private var outputHeight = 0
+
+    val width: Int get() = outputWidth
+    val height: Int get() = outputHeight
     private var expectedLength = 0L
     private var finished = false
 
@@ -41,9 +44,13 @@ class RawRgbaTileSink(
         }
         val file = File.createTempFile(FILE_PREFIX, FILE_SUFFIX, cacheDirectory)
         try {
-            RandomAccessFile(file, "rw").also { handle ->
+            val handle = RandomAccessFile(file, "rw")
+            try {
                 handle.setLength(byteCount)
                 output = handle
+            } catch (failure: Throwable) {
+                runCatching { handle.close() }
+                throw failure
             }
             outputWidth = width
             outputHeight = height
