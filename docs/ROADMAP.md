@@ -17,6 +17,7 @@
 - [x] Mapeamento de regiões EXIF para coordenadas raw com teste de cobertura sem sobreposição para as oito orientações.
 - [ ] Testes instrumentados da transformação visual EXIF em dispositivos Android; metadados completos de foto/vídeo.
 - [x] Escritor de bitmap para URI de destino via Storage Access Framework (JPEG/PNG/WebP); integração com seletor de destino pendente.
+- [x] Exportador PNG em streaming do arquivo RGBA para URI SAF, sem bitmap de saída completo em RAM.
 - [ ] Fluxo de exportação completo na interface, sem sobrescrever o original.
 - [ ] Testes instrumentados com arquivos grandes, rotação EXIF e pouco armazenamento.
 - [x] Testes unitários do planejador de tiles.
@@ -28,7 +29,8 @@
 - [x] Orquestração sequencial genérica de tiles, com progresso, cancelamento e escrita incremental por adaptadores.
 - [x] Testes unitários do pipeline para sequência, dimensões, progresso e limpeza após falha.
 - [x] Sink temporário RGBA8888 em disco, com escrita por linha dos tiles e sem bitmap de saída completo em RAM.
-- [ ] Adaptadores reais de inferência do modelo e crop; encoder de imagem em streaming e integração de exportação ainda pendentes.
+- [x] Encoder PNG RGBA em streaming com buffer limitado, validação de dimensões/tamanho e testes de leitura do PNG gerado.
+- [ ] Adaptadores reais de inferência do modelo e crop; JPEG/WebP em streaming ainda pendentes.
 - [ ] Exportação da imagem processada via Storage Access Framework.
 - [ ] Medir qualidade, velocidade, RAM e temperatura.
 
