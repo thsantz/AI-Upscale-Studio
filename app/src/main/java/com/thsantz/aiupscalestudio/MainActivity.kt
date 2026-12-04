@@ -197,7 +197,7 @@ private fun StudioHome() {
                 if (selectedMedia != null) {
                     Text("Arquivo selecionado: $selectedMediaType")
                     Text(selectedMedia.toString(), style = MaterialTheme.typography.bodySmall)
-                    Text("A seleção está pronta. O processamento será habilitado quando o motor correspondente estiver integrado.", style = MaterialTheme.typography.bodySmall)
+                    Text(if (selectedMediaType == "Foto") "Foto selecionada. Instale o modelo Real-ESRGAN para habilitar o processamento 4x." else "Vídeo selecionado. O motor de processamento de vídeo ainda está em desenvolvimento.", style = MaterialTheme.typography.bodySmall)
                     if (selectedMediaType == "Foto") {
                         when {
                             imageInspection != null -> {
