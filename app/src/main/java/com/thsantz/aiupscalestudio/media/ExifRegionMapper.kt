@@ -50,8 +50,8 @@ internal class ExifRegionMapper(
                     rawWidth - rect.top to rawHeight - rect.right,
                     rawWidth - rect.bottom to rawHeight - rect.right)
             ExifInterface.ORIENTATION_ROTATE_270 ->
-                listOf(rawWidth - rect.bottom to rect.top, rawWidth - rect.top to rect.top,
-                    rawWidth - rect.bottom to rect.bottom, rawWidth - rect.top to rect.bottom)
+                listOf(rawWidth - rect.bottom to rect.left, rawWidth - rect.top to rect.left,
+                    rawWidth - rect.bottom to rect.right, rawWidth - rect.top to rect.right)
             else -> listOf(rect.left to rect.top, rect.right to rect.top,
                 rect.left to rect.bottom, rect.right to rect.bottom)
         }
