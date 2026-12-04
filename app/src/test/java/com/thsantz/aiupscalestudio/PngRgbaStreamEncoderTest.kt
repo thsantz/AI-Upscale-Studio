@@ -16,7 +16,7 @@ class PngRgbaStreamEncoderTest {
             255.toByte(), 0, 0, 255.toByte(),
             0, 255.toByte(), 0, 128.toByte(),
             0, 0, 255.toByte(), 255.toByte(),
-            12, 34, 56, 0
+            12, 34, 56, 64
         )
         val input = File.createTempFile("rgba-test-", ".raw")
         try {
@@ -30,7 +30,7 @@ class PngRgbaStreamEncoderTest {
             assertEquals(0xFFFF0000.toInt(), decoded.getRGB(0, 0))
             assertEquals(0x8000FF00.toInt(), decoded.getRGB(1, 0))
             assertEquals(0xFF0000FF.toInt(), decoded.getRGB(0, 1))
-            assertEquals(0x000C2238, decoded.getRGB(1, 1))
+            assertEquals(0x400C2238, decoded.getRGB(1, 1))
         } finally {
             input.delete()
         }
