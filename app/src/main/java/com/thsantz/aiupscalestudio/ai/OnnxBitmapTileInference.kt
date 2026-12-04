@@ -50,7 +50,8 @@ class OnnxBitmapTileInference(
     }
 
     override suspend fun upscale(tile: Bitmap, scale: Int): Bitmap = withContext(Dispatchers.Default) {
-        currentCoroutineContext().ensureActive()
+        val coroutineContext = currentCoroutineContext()
+        coroutineContext.ensureActive()
         require(!tile.isRecycled) { "O tile de entrada já foi liberado." }
         require(scale == spec.scaleFactor) {
             "Este modelo suporta ${spec.scaleFactor}x, mas foi solicitado ${scale}x."
@@ -89,7 +90,7 @@ class OnnxBitmapTileInference(
                 longArrayOf(1, 3, inputHeight.toLong(), inputWidth.toLong())
             )
             try {
-                currentCoroutineContext().ensureActive()
+                coroutineContext.ensureActive()
                 model.session.run(mapOf(spec.inputName to inputTensor)).use { result ->
                     val output = result.get(spec.outputName) as? OnnxTensor
                         ?: throw IllegalStateException("A saída do modelo não é um tensor.")
@@ -113,7 +114,10 @@ class OnnxBitmapTileInference(
                         "O tensor de saída contém menos valores que o esperado."
                     }
                     val pixels = IntArray(outputPlane)
-                    for (index in 0 until outputPlane) {
+                    for (y in 0 until expectedHeight) {
+                        if (y % 32 == 0) coroutineContext.ensureActive()
+                        for (x in 0 until expectedWidth) {
+                        val index = y * expectedWidth + x
                         val first = outputData.get(index)
                         val green = outputData.get(outputPlane + index)
                         val third = outputData.get(outputPlane * 2 + index)
@@ -123,10 +127,16 @@ class OnnxBitmapTileInference(
                         val greenValue = ((green * spec.outputScale + spec.outputBias).roundToInt()).coerceIn(0, 255)
                         val blue = ((blueValue * spec.outputScale + spec.outputBias).roundToInt()).coerceIn(0, 255)
                         pixels[index] = Color.rgb(red, greenValue, blue)
+                        }
                     }
-                    currentCoroutineContext().ensureActive()
-                    Bitmap.createBitmap(expectedWidth, expectedHeight, Bitmap.Config.ARGB_8888).also {
-                        it.setPixels(pixels, 0, expectedWidth, 0, 0, expectedWidth, expectedHeight)
+                    coroutineContext.ensureActive()
+                    val outputBitmap = Bitmap.createBitmap(expectedWidth, expectedHeight, Bitmap.Config.ARGB_8888)
+                    try {
+                        outputBitmap.setPixels(pixels, 0, expectedWidth, 0, 0, expectedWidth, expectedHeight)
+                        outputBitmap
+                    } catch (failure: Throwable) {
+                        outputBitmap.recycle()
+                        throw failure
                     }
                 }
             } finally {
