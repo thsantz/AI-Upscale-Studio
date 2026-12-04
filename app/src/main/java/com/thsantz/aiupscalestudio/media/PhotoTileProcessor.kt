@@ -45,7 +45,7 @@ class PhotoTileProcessor(
             )
             val output = sink.resultFile
                 ?: throw IOException("O processamento terminou sem gerar o arquivo de saída.")
-            return PhotoProcessingArtifact(
+            PhotoProcessingArtifact(
                 rgbaFile = output,
                 width = sink.width,
                 height = sink.height
