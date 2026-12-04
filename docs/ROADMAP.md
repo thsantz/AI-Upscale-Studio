@@ -18,7 +18,7 @@
 - [ ] Testes instrumentados da transformação visual EXIF em dispositivos Android; metadados completos de foto/vídeo.
 - [x] Escritor de bitmap para URI de destino via Storage Access Framework (JPEG/PNG/WebP); integração com seletor de destino pendente.
 - [x] Exportador PNG em streaming do arquivo RGBA para URI SAF, sem bitmap de saída completo em RAM.
-- [ ] Fluxo de exportação completo na interface, sem sobrescrever o original.
+- [x] Fluxo inicial de exportação PNG via SAF sem sobrescrever o original, conectado ao pipeline de foto 4x.
 - [ ] Testes instrumentados com arquivos grandes, rotação EXIF e pouco armazenamento.
 - [x] Testes unitários do planejador de tiles.
 
@@ -37,7 +37,7 @@
 - [x] Interface inicial do Model Hub para baixar e verificar o modelo; execução pela tela de edição ainda pendente.
 - [ ] Testar a inferência real em aparelho e comparar saída com referência; JPEG/WebP em streaming ainda pendentes.
 - [x] Ponte de exportação PNG do resultado RGBA via Storage Access Framework; integração do fluxo de ponta a ponta na interface ainda pendente.
-- [ ] Medir qualidade, velocidade, RAM e temperatura.
+- [ ] Medir qualidade, velocidade, RAM e temperatura em aparelhos reais.
 
 ## Etapa 4 — Video AI
 - [ ] Inspeção de contêiner, codecs, FPS e entrelaçamento.
