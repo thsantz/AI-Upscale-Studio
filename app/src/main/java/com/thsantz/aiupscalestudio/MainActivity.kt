@@ -3,6 +3,7 @@ package com.thsantz.aiupscalestudio
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.os.StatFs
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -19,6 +20,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -27,16 +29,22 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.thsantz.aiupscalestudio.ai.ModelDownloadProgress
+import com.thsantz.aiupscalestudio.ai.OnnxModelDownloader
+import com.thsantz.aiupscalestudio.ai.PhotoModelCatalog
 import com.thsantz.aiupscalestudio.device.DeviceProfileInspector
 import com.thsantz.aiupscalestudio.device.ProcessingAdvisor
 import com.thsantz.aiupscalestudio.media.ImageInspection
 import com.thsantz.aiupscalestudio.media.ImageInspector
 import com.thsantz.aiupscalestudio.media.ImageDecoder
+import java.io.File
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -56,11 +64,23 @@ private fun StudioHome() {
     val context = LocalContext.current
     val device = remember(context) { DeviceProfileInspector.inspect(context) }
     val recommendation = remember(device) { ProcessingAdvisor.recommend(device) }
+    val modelAsset = remember { PhotoModelCatalog.realEsrganX4Plus }
+    val modelDirectory = remember(context) { File(context.filesDir, "ai_models") }
+    val coroutineScope = rememberCoroutineScope()
+    var modelInstalled by remember { mutableStateOf(false) }
+    var modelDownloading by remember { mutableStateOf(false) }
+    var modelProgress by remember { mutableStateOf<ModelDownloadProgress?>(null) }
+    var modelStatus by remember { mutableStateOf("Verificando modelo…") }
     var selectedMedia by remember { mutableStateOf<Uri?>(null) }
     var selectedMediaType by remember { mutableStateOf<String?>(null) }
     var imageInspection by remember { mutableStateOf<ImageInspection?>(null) }
     var inspectionError by remember { mutableStateOf<String?>(null) }
     var previewBitmap by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
+
+    LaunchedEffect(modelDirectory) {
+        modelInstalled = OnnxModelDownloader.isInstalled(modelAsset.remote, modelDirectory)
+        modelStatus = if (modelInstalled) "Modelo instalado e verificado" else "Modelo ainda não instalado"
+    }
 
     LaunchedEffect(selectedMedia, selectedMediaType) {
         imageInspection = null
@@ -143,6 +163,51 @@ private fun StudioHome() {
             }
         }
 
+        Card {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("AI Model Hub", style = MaterialTheme.typography.titleLarge)
+                Text(modelAsset.descriptor.displayName, style = MaterialTheme.typography.titleMedium)
+                Text("Super-resolução fotográfica 4x • ONNX FP32 • aproximadamente 67 MB")
+                Text("Licença: ${modelAsset.descriptor.licenseName}")
+                Text("O modelo é baixado para o armazenamento privado do app e verificado por SHA-256 antes de ser ativado.")
+                Text(modelStatus, style = MaterialTheme.typography.bodySmall)
+                if (modelDownloading) {
+                    modelProgress?.fraction?.let { LinearProgressIndicator(progress = { it }, modifier = Modifier.fillMaxWidth()) }
+                    modelProgress?.let { progress ->
+                        Text("${formatBytes(progress.downloadedBytes)} de ${progress.totalBytes?.let(::formatBytes) ?: "tamanho desconhecido"}")
+                    }
+                }
+                Button(
+                    enabled = !modelDownloading && !modelInstalled,
+                    onClick = {
+                        coroutineScope.launch {
+                            modelDownloading = true
+                            modelProgress = null
+                            modelStatus = "Baixando modelo…"
+                            try {
+                                val availableBytes = StatFs(context.filesDir.absolutePath).availableBytes
+                                require(availableBytes >= 140L * 1024L * 1024L) {
+                                    "É necessário ter pelo menos 140 MB livres para baixar e ativar este modelo com segurança."
+                                }
+                                OnnxModelDownloader.download(modelAsset.remote, modelDirectory) { progress ->
+                                    coroutineScope.launch { modelProgress = progress }
+                                }
+                                modelInstalled = OnnxModelDownloader.isInstalled(modelAsset.remote, modelDirectory)
+                                check(modelInstalled) { "A verificação do modelo não foi concluída." }
+                                modelStatus = "Modelo instalado e verificado. Pronto para a próxima etapa de processamento."
+                            } catch (error: Exception) {
+                                modelStatus = error.message ?: "Falha ao instalar o modelo."
+                            } finally {
+                                modelDownloading = false
+                            }
+                        }
+                    }
+                ) {
+                    Text(if (modelInstalled) "Modelo instalado" else if (modelDownloading) "Baixando…" else "Baixar modelo 4x")
+                }
+            }
+        }
+
         StudioModuleCard("Photo AI", "Upscale, nitidez, redução de ruído e restauração de fotos.")
         StudioModuleCard("Video AI", "Melhoria por quadros, desentrelaçamento e restauração.")
         StudioModuleCard("Face Lab", "Ferramentas de recuperação facial.")
@@ -165,7 +230,7 @@ private fun StudioHome() {
                 Text("A detecção de Vulkan não garante suporte de cada modelo; o backend será validado individualmente.", style = MaterialTheme.typography.bodySmall)
             }
         }
-        Text("Base técnica em desenvolvimento. Os motores de IA ainda não estão integrados.", style = MaterialTheme.typography.bodySmall)
+        Text("O modelo ONNX de fotos já pode ser instalado. A execução integrada no fluxo de edição e o motor de vídeo continuam em desenvolvimento.", style = MaterialTheme.typography.bodySmall)
     }
 }
 
