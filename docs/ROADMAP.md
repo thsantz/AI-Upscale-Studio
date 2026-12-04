@@ -10,7 +10,8 @@
 
 ## Etapa 2 — Entrada e exportação de mídia
 - [x] Seletor inicial de fotos e vídeos via Storage Access Framework.
-- [ ] Leitura de metadados e orientação.
+- [x] Leitura inicial de dimensões, MIME e tamanho de imagem em I/O.
+- [ ] Leitura e aplicação da orientação EXIF; metadados completos de foto/vídeo.
 - [ ] Exportação sem sobrescrever o original.
 - [ ] Testes com arquivos grandes e pouco armazenamento.
 
@@ -18,6 +19,7 @@
 - [ ] Comparar modelos candidatos e licenças.
 - [ ] Integrar primeiro backend de inferência.
 - [ ] Tiles com sobreposição e recomposição.
+- [ ] Exportação da imagem processada via Storage Access Framework.
 - [ ] Medir qualidade, velocidade, RAM e temperatura.
 
 ## Etapa 4 — Video AI
