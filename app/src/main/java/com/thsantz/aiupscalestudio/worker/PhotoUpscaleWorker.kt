@@ -16,7 +16,6 @@ import com.thsantz.aiupscalestudio.ai.PhotoModelCatalog
 import com.thsantz.aiupscalestudio.ai.PhotoModelInstaller
 import com.thsantz.aiupscalestudio.media.PhotoProcessingArtifact
 import com.thsantz.aiupscalestudio.media.PhotoTileProcessor
-import com.thsantz.aiupscalestudio.media.TileProgress
 import java.io.File
 import kotlinx.coroutines.CancellationException
 
@@ -84,13 +83,21 @@ class PhotoUpscaleWorker(
                 tileEdge = asset.recommendedTileEdge,
                 overlap = asset.tileOverlap,
                 inference = OnnxBitmapTileInference(session, asset.tensorSpec),
-                onProgress = { progress -> publishProgress(progress) }
+                onProgress = { progress ->
+                    val percent = progress.percent.coerceIn(0, 100)
+                    setProgressAsync(workDataOf(
+                        KEY_PERCENT to percent,
+                        KEY_STATUS to "Processando imagem",
+                        KEY_COMPLETED_TILES to progress.completedTiles,
+                        KEY_TOTAL_TILES to progress.totalTiles
+                    ))
+                    setForegroundAsync(createForegroundInfo(percent, "Processando foto: $percent%"))
+                }
             )
 
             setProgress(workDataOf(
                 KEY_PERCENT to 100,
-                KEY_STATUS to "Salvando PNG",
-                KEY_COMPLETED_TILES to artifact?.width
+                KEY_STATUS to "Salvando PNG"
             ))
             setForeground(createForegroundInfo(100, "Salvando imagem PNG…"))
             processor.exportPng(artifact!!, output).getOrThrow()
@@ -118,17 +125,6 @@ class PhotoUpscaleWorker(
                 runCatching { applicationContext.contentResolver.delete(output, null, null) }
             }
         }
-    }
-
-    private suspend fun publishProgress(progress: TileProgress) {
-        val percent = progress.percent.coerceIn(0, 100)
-        setProgress(workDataOf(
-            KEY_PERCENT to percent,
-            KEY_STATUS to "Processando imagem",
-            KEY_COMPLETED_TILES to progress.completedTiles,
-            KEY_TOTAL_TILES to progress.totalTiles
-        ))
-        setForeground(createForegroundInfo(percent, "Processando foto: $percent%"))
     }
 
     private fun createNotificationChannel() {
