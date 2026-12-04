@@ -13,7 +13,7 @@
 - [x] Leitura inicial de dimensões, MIME e tamanho de imagem em I/O.
 - [x] Leitura do EXIF para identificar rotação e espelhamento da foto.
 - [x] Prévia limitada em memória com aplicação das oito orientações EXIF.
-- [ ] Pipeline de decodificação em resolução total por tiles; metadados completos de foto/vídeo.
+- [ ] Adaptador de decodificação regional em resolução total; metadados completos de foto/vídeo.
 - [x] Escritor de bitmap para URI de destino via Storage Access Framework (JPEG/PNG/WebP); integração com seletor de destino pendente.
 - [ ] Fluxo de exportação completo na interface, sem sobrescrever o original.
 - [ ] Testes instrumentados com arquivos grandes, rotação EXIF e pouco armazenamento.
@@ -24,7 +24,8 @@
 - [ ] Integrar primeiro backend de inferência.
 - [x] Planejador de tiles com sobreposição, bordas e regiões de recorte.
 - [x] Orquestração sequencial genérica de tiles, com progresso, cancelamento e escrita incremental por adaptadores.
-- [ ] Adaptadores reais de decodificação regional, inferência do modelo, crop e escrita/recomposição em arquivo.
+- [x] Testes unitários do pipeline para sequência, dimensões, progresso e limpeza após falha.
+- [ ] Adaptadores reais de decodificação regional, inferência do modelo, crop e escrita/recomposição em arquivo (o pipeline e o contrato de crop já existem; falta a implementação Android).
 - [ ] Exportação da imagem processada via Storage Access Framework.
 - [ ] Medir qualidade, velocidade, RAM e temperatura.
 
