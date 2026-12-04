@@ -40,6 +40,8 @@ import androidx.compose.ui.unit.dp
 import com.thsantz.aiupscalestudio.ai.ModelDownloadProgress
 import com.thsantz.aiupscalestudio.ai.OnnxBitmapTileInference
 import com.thsantz.aiupscalestudio.ai.PhotoModelInstaller
+import com.thsantz.aiupscalestudio.media.PhotoTileProcessor
+import com.thsantz.aiupscalestudio.media.TileProgress
 import com.thsantz.aiupscalestudio.ai.OnnxModelDownloader
 import com.thsantz.aiupscalestudio.ai.PhotoModelCatalog
 import com.thsantz.aiupscalestudio.device.DeviceProfileInspector
@@ -77,6 +79,9 @@ private fun StudioHome() {
     var modelValidating by remember { mutableStateOf(false) }
     var modelProgress by remember { mutableStateOf<ModelDownloadProgress?>(null) }
     var modelStatus by remember { mutableStateOf("Verificando modelo…") }
+    var photoProcessing by remember { mutableStateOf(false) }
+    var photoProgress by remember { mutableStateOf<TileProgress?>(null) }
+    var photoStatus by remember { mutableStateOf("Selecione uma foto e instale o modelo para começar.") }
     var selectedMedia by remember { mutableStateOf<Uri?>(null) }
     var selectedMediaType by remember { mutableStateOf<String?>(null) }
     var imageInspection by remember { mutableStateOf<ImageInspection?>(null) }
@@ -120,6 +125,61 @@ private fun StudioHome() {
     }
     val videoPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) {
         uri -> retainSelection(uri, "Vídeo")
+    }
+    val photoOutputPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("image/png")
+    ) { destination ->
+        val inputUri = selectedMedia
+        val inspection = imageInspection
+        if (destination != null && inputUri != null && inspection != null && selectedMediaType == "Foto") {
+            coroutineScope.launch {
+                photoProcessing = true
+                photoProgress = null
+                photoStatus = "Preparando processamento por IA…"
+                var artifact: com.thsantz.aiupscalestudio.media.PhotoProcessingArtifact? = null
+                try {
+                    val requiredBytes = inspection.estimatedFourXOutputBytes
+                    val freeBytes = StatFs(context.cacheDir.absolutePath).availableBytes
+                    require(requiredBytes <= freeBytes - 64L * 1024L * 1024L) {
+                        "Espaço temporário insuficiente. A saída 4x exige aproximadamente ${formatBytes(requiredBytes)} livres no cache."
+                    }
+                    val session = PhotoModelInstaller.installAndOpen(
+                        asset = modelAsset,
+                        privateModelsDirectory = modelDirectory
+                    )
+                    try {
+                        val processor = PhotoTileProcessor(
+                            contentResolver = context.contentResolver,
+                            cacheDirectory = File(context.cacheDir, "photo_tiles")
+                        )
+                        val inference = OnnxBitmapTileInference(session, modelAsset.tensorSpec)
+                        artifact = processor.process(
+                            input = inputUri,
+                            scale = 4,
+                            tileEdge = modelAsset.recommendedTileEdge,
+                            overlap = modelAsset.tileOverlap,
+                            inference = inference,
+                            onProgress = { progress ->
+                                coroutineScope.launch { photoProgress = progress }
+                            }
+                        )
+                        photoStatus = "Gerando PNG 4x…"
+                        processor.exportPng(artifact!!, destination).getOrThrow()
+                        photoStatus = "Concluído: ${artifact!!.width} × ${artifact!!.height} • PNG salvo."
+                    } finally {
+                        session.close()
+                    }
+                } catch (cancelled: CancellationException) {
+                    photoStatus = "Processamento cancelado."
+                    throw cancelled
+                } catch (error: Exception) {
+                    photoStatus = error.message ?: "Falha no processamento da foto."
+                } finally {
+                    artifact?.close()
+                    photoProcessing = false
+                }
+            }
+        }
     }
 
     Column(
@@ -264,7 +324,35 @@ private fun StudioHome() {
             }
         }
 
-        StudioModuleCard("Photo AI", "Upscale, nitidez, redução de ruído e restauração de fotos.")
+        Card {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Photo AI • Super-resolução 4x", style = MaterialTheme.typography.titleLarge)
+                Text("Processamento local em blocos, sem enviar sua foto para servidores.")
+                Button(
+                    enabled = selectedMediaType == "Foto" && selectedMedia != null &&
+                        imageInspection != null && modelInstalled && !modelDownloading &&
+                        !modelValidating && !photoProcessing,
+                    onClick = { photoOutputPicker.launch("AI-Upscale-4x.png") }
+                ) {
+                    Text(if (photoProcessing) "Processando…" else "Ampliar foto 4x e salvar PNG")
+                }
+                if (photoProcessing) {
+                    val percent = photoProgress?.percent
+                    if (percent == null) {
+                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                    } else {
+                        LinearProgressIndicator(
+                            progress = { percent / 100f },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Text("${photoProgress?.completedTiles ?: 0} de ${photoProgress?.totalTiles ?: 0} blocos • $percent%")
+                    }
+                }
+                Text(photoStatus, style = MaterialTheme.typography.bodySmall)
+            }
+        }
+
+        StudioModuleCard("Photo AI", "Upscale, nitidez, redução de ruído e restauração.")
         StudioModuleCard("Video AI", "Melhoria por quadros, desentrelaçamento e restauração.")
         StudioModuleCard("Face Lab", "Ferramentas de recuperação facial.")
         StudioModuleCard("AI Model Hub", "Gerencie modelos baixados e atualizações.")
