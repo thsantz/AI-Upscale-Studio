@@ -13,7 +13,7 @@ import org.junit.Test
 class ProcessingFoundationTest {
     @Test
     fun lowMemoryDeviceGetsEconomyRecommendation() {
-        val device = profile(ramGiB = 3L, availableRamGiB = 0L, lowRam = true)
+        val device = profile(ramGiB = 3.0, availableRamGiB = 0.7, lowRam = true)
         val recommendation = ProcessingAdvisor.recommend(device)
         assertEquals("Economy", recommendation.profileName)
         assertEquals(2, recommendation.maxRecommendedScale)
@@ -22,7 +22,7 @@ class ProcessingFoundationTest {
 
     @Test
     fun midRangeDeviceGetsBalancedRecommendation() {
-        val device = profile(ramGiB = 6L, availableRamGiB = 1L)
+        val device = profile(ramGiB = 6.0, availableRamGiB = 1.8)
         val recommendation = ProcessingAdvisor.recommend(device)
         assertEquals("Balanced", recommendation.profileName)
         assertEquals(192, recommendation.preferredTileEdge)
@@ -54,8 +54,8 @@ class ProcessingFoundationTest {
         totalRamBytes = (ramGiB * GIB).toLong(),
         availableRamBytes = (availableRamGiB * GIB).toLong(),
         isLowRamDevice = lowRam,
-        availableStorageBytes = GIB,
-        totalStorageBytes = GIB * 10,
+        availableStorageBytes = GIB.toLong(),
+        totalStorageBytes = (GIB * 10).toLong(),
         hasVulkanFeature = false
     )
 
