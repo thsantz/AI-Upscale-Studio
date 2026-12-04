@@ -107,7 +107,7 @@ object TiledImagePipeline {
                     } catch (releaseFailure: Throwable) {
                         val originalFailure = tileFailure
                         if (originalFailure != null) {
-                            originalFailure.addSuppressed(releaseFailure)
+                            if (originalFailure !== releaseFailure) originalFailure.addSuppressed(releaseFailure)
                         } else {
                             throw releaseFailure
                         }
@@ -123,7 +123,7 @@ object TiledImagePipeline {
                 try {
                     sink.abort()
                 } catch (abortFailure: Throwable) {
-                    failure.addSuppressed(abortFailure)
+                    if (failure !== abortFailure) failure.addSuppressed(abortFailure)
                 }
             }
             if (failure is CancellationException) throw failure
@@ -143,7 +143,7 @@ object TiledImagePipeline {
                     release(item)
                 } catch (failure: Throwable) {
                     val first = firstFailure
-                    if (first == null) firstFailure = failure else first.addSuppressed(failure)
+                    if (first == null) firstFailure = failure else if (first !== failure) first.addSuppressed(failure)
                 }
             }
         }
