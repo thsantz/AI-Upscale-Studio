@@ -8,11 +8,12 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 import java.security.MessageDigest
+import java.nio.file.Files
 
 class OnnxModelDownloaderTest {
     @Test
     fun installedModelIsAcceptedOnlyWhenHashMatches() = runBlocking {
-        val directory = createTempDirectory("onnx-model-test").toFile()
+        val directory = Files.createTempDirectory("onnx-model-test").toFile()
         try {
             val bytes = byteArrayOf(1, 2, 3, 4, 5, 6)
             val hash = MessageDigest.getInstance("SHA-256")
