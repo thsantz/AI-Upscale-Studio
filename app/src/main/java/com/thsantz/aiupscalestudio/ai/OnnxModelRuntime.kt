@@ -19,12 +19,13 @@ data class OnnxRuntimePolicy(
     companion object {
         fun forDevice(
             preference: AccelerationPreference,
-            availableProcessors: Int
+            availableProcessors: Int,
+            sdkInt: Int = Build.VERSION.SDK_INT
         ): OnnxRuntimePolicy {
             val threads = availableProcessors.coerceIn(1, 4)
             val backend = when (preference) {
                 AccelerationPreference.CPU_ONLY -> OnnxExecutionBackend.CPU
-                AccelerationPreference.GPU_PREFERRED -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) OnnxExecutionBackend.NNAPI else OnnxExecutionBackend.CPU
+                AccelerationPreference.GPU_PREFERRED -> if (sdkInt >= Build.VERSION_CODES.O_MR1) OnnxExecutionBackend.NNAPI else OnnxExecutionBackend.CPU
                 AccelerationPreference.AUTOMATIC -> OnnxExecutionBackend.XNNPACK
             }
             return OnnxRuntimePolicy(backend, threads)
