@@ -1,20 +1,28 @@
 package com.thsantz.aiupscalestudio
 
+import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -39,19 +47,48 @@ private fun StudioHome() {
     val context = LocalContext.current
     val device = remember(context) { DeviceProfileInspector.inspect(context) }
     val recommendation = remember(device) { ProcessingAdvisor.recommend(device) }
+    var selectedMedia by remember { mutableStateOf<Uri?>(null) }
+    var selectedMediaType by remember { mutableStateOf<String?>(null) }
+
+    fun retainSelection(uri: Uri?, type: String) {
+        if (uri == null) return
+        try {
+            context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        } catch (_: SecurityException) {
+            // Some document providers grant temporary access only.
+        }
+        selectedMedia = uri
+        selectedMediaType = type
+    }
+
+    val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) {
+        uri -> retainSelection(uri, "Foto")
+    }
+    val videoPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) {
+        uri -> retainSelection(uri, "Vídeo")
+    }
 
     Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(24.dp),
+        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         Text("AI Upscale Studio", style = MaterialTheme.typography.headlineMedium)
-        Text(
-            "Restaure e amplie fotos e vídeos com ferramentas de IA.",
-            style = MaterialTheme.typography.bodyLarge
-        )
+        Text("Restaure e amplie fotos e vídeos com ferramentas de IA.", style = MaterialTheme.typography.bodyLarge)
+
+        Card {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Começar", style = MaterialTheme.typography.titleLarge)
+                Button(onClick = { photoPicker.launch(arrayOf("image/*")) }) { Text("Selecionar foto") }
+                Button(onClick = { videoPicker.launch(arrayOf("video/*")) }) { Text("Selecionar vídeo") }
+                if (selectedMedia != null) {
+                    Text("Arquivo selecionado: $selectedMediaType")
+                    Text(selectedMedia.toString(), style = MaterialTheme.typography.bodySmall)
+                    Text("A seleção está pronta. O processamento será habilitado quando o motor correspondente estiver integrado.", style = MaterialTheme.typography.bodySmall)
+                } else {
+                    Text("Nenhum arquivo selecionado.")
+                }
+            }
+        }
 
         StudioModuleCard("Photo AI", "Upscale, nitidez, redução de ruído e restauração de fotos.")
         StudioModuleCard("Video AI", "Melhoria por quadros, desentrelaçamento e restauração.")
@@ -59,10 +96,7 @@ private fun StudioHome() {
         StudioModuleCard("AI Model Hub", "Gerencie modelos baixados e atualizações.")
 
         Card {
-            Column(
-                modifier = Modifier.padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text("Diagnóstico do aparelho", style = MaterialTheme.typography.titleLarge)
                 Text("${device.manufacturer} ${device.model}")
                 Text("Android ${device.androidRelease} (API ${device.sdkInt})")
@@ -75,27 +109,17 @@ private fun StudioHome() {
                 Text("Escala inicial recomendada: até ${recommendation.maxRecommendedScale}x")
                 Text("Tile sugerido: ${recommendation.preferredTileEdge}px")
                 recommendation.notes.forEach { Text("• $it", style = MaterialTheme.typography.bodySmall) }
-                Text(
-                    "A detecção de Vulkan não garante suporte de cada modelo; o backend será validado individualmente.",
-                    style = MaterialTheme.typography.bodySmall
-                )
+                Text("A detecção de Vulkan não garante suporte de cada modelo; o backend será validado individualmente.", style = MaterialTheme.typography.bodySmall)
             }
         }
-
-        Text(
-            "Base técnica em desenvolvimento. Os motores de IA ainda não estão integrados.",
-            style = MaterialTheme.typography.bodySmall
-        )
+        Text("Base técnica em desenvolvimento. Os motores de IA ainda não estão integrados.", style = MaterialTheme.typography.bodySmall)
     }
 }
 
 @Composable
 private fun StudioModuleCard(title: String, description: String) {
     Card {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(title, style = MaterialTheme.typography.titleMedium)
             Text(description, style = MaterialTheme.typography.bodyMedium)
         }
