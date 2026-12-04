@@ -18,7 +18,7 @@
 - [ ] Testes instrumentados da transformação visual EXIF em dispositivos Android; metadados completos de foto/vídeo.
 - [x] Escritor de bitmap para URI de destino via Storage Access Framework (JPEG/PNG/WebP); integração com seletor de destino pendente.
 - [x] Exportador PNG em streaming do arquivo RGBA para URI SAF, sem bitmap de saída completo em RAM.
-- [x] Fluxo inicial de exportação PNG via SAF sem sobrescrever o original, conectado ao pipeline de foto 4x.
+- [ ] Fluxo de exportação PNG via SAF sem sobrescrever o original (pipeline conectado; aguardando CI da revisão atual e teste funcional em aparelho).
 - [ ] Testes instrumentados com arquivos grandes, rotação EXIF e pouco armazenamento.
 - [x] Testes unitários do planejador de tiles.
 
