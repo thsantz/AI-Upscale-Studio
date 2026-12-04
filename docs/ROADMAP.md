@@ -6,7 +6,7 @@
 - [x] Diagnóstico inicial de hardware e armazenamento.
 - [x] Recomendação conservadora de perfil por memória.
 - [x] Regras iniciais para catálogo seguro de modelos.
-- [ ] Validar compilação em ambiente Android/Gradle (SDK já instalado no CI; correção dos testes e sink aguardam nova execução).
+- [ ] Validar compilação em ambiente Android/Gradle (a execução 48 confirmou a compilação Kotlin do app, mas falhou ao compilar o teste PNG que dependia de ImageIO; teste substituído e nova validação ainda pendente).
 
 ## Etapa 2 — Entrada e exportação de mídia
 - [x] Seletor inicial de fotos e vídeos via Storage Access Framework.
@@ -23,15 +23,16 @@
 - [x] Testes unitários do planejador de tiles.
 
 ## Etapa 3 — Photo AI
-- [ ] Comparar modelos candidatos e licenças.
-- [ ] Integrar primeiro backend de inferência.
+- [ ] Comparar modelos candidatos e licenças (Real-ESRGAN x4plus documentado como candidato; conversão ONNX, avaliação de qualidade e revisão de licenças ainda pendentes).
+- [x] Integrar runtime ONNX Android com seleção CPU/XNNPACK/NNAPI, fallback para CPU e verificação SHA-256 antes de abrir o modelo.
 - [x] Planejador de tiles com sobreposição, bordas e regiões de recorte.
 - [x] Orquestração sequencial genérica de tiles, com progresso, cancelamento e escrita incremental por adaptadores.
 - [x] Testes unitários do pipeline para sequência, dimensões, progresso, limpeza após falha e liberação de buffers.
 - [x] Sink temporário RGBA8888 em disco, com escrita por linha dos tiles e sem bitmap de saída completo em RAM.
 - [x] Encoder PNG RGBA em streaming com buffer limitado, validação de dimensões/tamanho e testes de leitura do PNG gerado.
 - [x] Adaptador Android de recorte do núcleo dos tiles e coordenador regional de foto até o arquivo RGBA temporário.
-- [ ] Motor real de inferência de IA; JPEG/WebP em streaming ainda pendentes.
+- [x] Adaptador genérico de inferência ONNX para tiles Bitmap com tensor float32 NCHW, RGB/BGR e normalização configurável.
+- [ ] Exportar, validar e publicar o primeiro modelo real de super-resolução; JPEG/WebP em streaming ainda pendentes.
 - [x] Ponte de exportação PNG do resultado RGBA via Storage Access Framework; integração do fluxo de ponta a ponta na interface ainda pendente.
 - [ ] Medir qualidade, velocidade, RAM e temperatura.
 
