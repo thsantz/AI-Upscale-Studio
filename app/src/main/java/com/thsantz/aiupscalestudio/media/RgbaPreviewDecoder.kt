@@ -13,7 +13,23 @@ import java.io.RandomAccessFile
  * Builds a bounded-size preview from the disk-backed RGBA canvas.
  * It reads one source row at a time and never decodes the full-resolution result into RAM.
  */
+data class PreviewDimensions(val width: Int, val height: Int)
+
 object RgbaPreviewDecoder {
+    internal fun calculateDimensions(
+        sourceWidth: Int,
+        sourceHeight: Int,
+        maxDimension: Int
+    ): PreviewDimensions {
+        require(sourceWidth > 0 && sourceHeight > 0)
+        require(maxDimension in 128..2048)
+        val ratio = minOf(1.0, maxDimension.toDouble() / maxOf(sourceWidth, sourceHeight))
+        return PreviewDimensions(
+            width = (sourceWidth * ratio).toInt().coerceAtLeast(1),
+            height = (sourceHeight * ratio).toInt().coerceAtLeast(1)
+        )
+    }
+
     suspend fun decode(
         rgbaFile: File,
         sourceWidth: Int,
@@ -31,9 +47,9 @@ object RgbaPreviewDecoder {
             "O arquivo RGBA temporário está incompleto."
         }
 
-        val ratio = minOf(1.0, maxDimension.toDouble() / maxOf(sourceWidth, sourceHeight))
-        val previewWidth = (sourceWidth * ratio).toInt().coerceAtLeast(1)
-        val previewHeight = (sourceHeight * ratio).toInt().coerceAtLeast(1)
+        val dimensions = calculateDimensions(sourceWidth, sourceHeight, maxDimension)
+        val previewWidth = dimensions.width
+        val previewHeight = dimensions.height
         val rowBytes = ByteArray(Math.multiplyExact(sourceWidth, 4))
         val outputRow = IntArray(previewWidth)
         val bitmap = Bitmap.createBitmap(previewWidth, previewHeight, Bitmap.Config.ARGB_8888)
