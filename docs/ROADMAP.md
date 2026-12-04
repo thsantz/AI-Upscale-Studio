@@ -6,7 +6,7 @@
 - [x] Diagnóstico inicial de hardware e armazenamento.
 - [x] Recomendação conservadora de perfil por memória.
 - [x] Regras iniciais para catálogo seguro de modelos.
-- [ ] Validar compilação em ambiente Android/Gradle (workflow corrigido; aguardando nova execução).
+- [ ] Validar compilação em ambiente Android/Gradle (SDK já instalado no CI; correção dos testes e sink aguardam nova execução).
 
 ## Etapa 2 — Entrada e exportação de mídia
 - [x] Seletor inicial de fotos e vídeos via Storage Access Framework.
@@ -27,7 +27,8 @@
 - [x] Planejador de tiles com sobreposição, bordas e regiões de recorte.
 - [x] Orquestração sequencial genérica de tiles, com progresso, cancelamento e escrita incremental por adaptadores.
 - [x] Testes unitários do pipeline para sequência, dimensões, progresso e limpeza após falha.
-- [ ] Adaptadores reais de inferência do modelo, crop e escrita/recomposição em arquivo (decodificador regional Android e mapeamento EXIF implementados; inferência, crop e escrita incremental ainda pendentes).
+- [x] Sink temporário RGBA8888 em disco, com escrita por linha dos tiles e sem bitmap de saída completo em RAM.
+- [ ] Adaptadores reais de inferência do modelo e crop; encoder de imagem em streaming e integração de exportação ainda pendentes.
 - [ ] Exportação da imagem processada via Storage Access Framework.
 - [ ] Medir qualidade, velocidade, RAM e temperatura.
 
