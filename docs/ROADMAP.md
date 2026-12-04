@@ -6,13 +6,15 @@
 - [x] Diagnóstico inicial de hardware e armazenamento.
 - [x] Recomendação conservadora de perfil por memória.
 - [x] Regras iniciais para catálogo seguro de modelos.
-- [ ] Validar compilação em ambiente Android/Gradle.
+- [ ] Validar compilação em ambiente Android/Gradle (workflow de CI adicionado; aguardando execução).
 
 ## Etapa 2 — Entrada e exportação de mídia
 - [x] Seletor inicial de fotos e vídeos via Storage Access Framework.
 - [x] Leitura inicial de dimensões, MIME e tamanho de imagem em I/O.
-- [ ] Leitura e aplicação da orientação EXIF; metadados completos de foto/vídeo.
-- [ ] Exportação sem sobrescrever o original.
+- [x] Leitura do EXIF para identificar rotação e espelhamento da foto.
+- [ ] Aplicar rotação/espelhamento no bitmap durante a etapa de decodificação; metadados completos de foto/vídeo.
+- [x] Escritor de bitmap para URI de destino via Storage Access Framework (JPEG/PNG/WebP); integração com seletor de destino pendente.
+- [ ] Fluxo de exportação completo na interface, sem sobrescrever o original.
 - [ ] Testes com arquivos grandes e pouco armazenamento.
 
 ## Etapa 3 — Photo AI
