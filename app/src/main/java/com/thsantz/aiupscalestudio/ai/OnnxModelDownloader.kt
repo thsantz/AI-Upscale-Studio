@@ -46,6 +46,17 @@ data class ModelDownloadProgress(
  * Redirects are followed manually and HTTPS is required at every hop.
  */
 object OnnxModelDownloader {
+    suspend fun isInstalled(model: RemoteOnnxModel, privateModelsDirectory: File): Boolean =
+        withContext(Dispatchers.IO) {
+            val root = runCatching { privateModelsDirectory.canonicalFile }.getOrNull() ?: return@withContext false
+            val file = runCatching { File(root, model.fileName).canonicalFile }.getOrNull()
+                ?: return@withContext false
+            if (file.parentFile != root || !file.isFile || file.length() <= 0L ||
+                file.length() > model.maximumDownloadBytes
+            ) return@withContext false
+            runCatching { sha256(file).equals(model.expectedSha256, ignoreCase = true) }.getOrDefault(false)
+        }
+
     suspend fun download(
         model: RemoteOnnxModel,
         privateModelsDirectory: File,
