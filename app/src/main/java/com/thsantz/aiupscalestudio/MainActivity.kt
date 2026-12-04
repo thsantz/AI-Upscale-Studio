@@ -140,6 +140,9 @@ private fun StudioHome() {
         } catch (_: SecurityException) {
             // Some document providers grant temporary access only.
         }
+        imageInspection = null
+        inspectionError = null
+        previewBitmap = null
         selectedMedia = uri
         selectedMediaType = type
     }
@@ -163,11 +166,14 @@ private fun StudioHome() {
                 var artifact: com.thsantz.aiupscalestudio.media.PhotoProcessingArtifact? = null
                 try {
                     val requiredBytes = inspection.estimatedFourXOutputBytes
+                    require(device.totalRamBytes >= modelAsset.minimumRecommendedRamBytes) {
+                        "Este modelo recomenda pelo menos ${formatBytes(modelAsset.minimumRecommendedRamBytes)} de RAM total."
+                    }
                     val memoryInfo = ActivityManager.MemoryInfo()
                     context.getSystemService(ActivityManager::class.java)?.getMemoryInfo(memoryInfo)
                     if (memoryInfo.availMem > 0L) {
-                        require(memoryInfo.availMem >= 768L * 1024L * 1024L) {
-                            "Pouca RAM disponível. Feche outros aplicativos antes de iniciar o upscale."
+                        require(memoryInfo.availMem >= 1536L * 1024L * 1024L) {
+                            "Pouca RAM disponível. Libere pelo menos 1,5 GB de RAM antes de iniciar o upscale."
                         }
                     }
                     val freeBytes = StatFs(context.cacheDir.absolutePath).availableBytes
