@@ -25,6 +25,8 @@ class PhotoTileProcessor(
     ): PhotoProcessingArtifact {
         val source = AndroidBitmapRegionSource.open(contentResolver, input)
         val sink = RawRgbaTileSink(cacheDirectory)
+        var primaryFailure: Throwable? = null
+        var completedArtifact: PhotoProcessingArtifact? = null
         try {
             TiledImagePipeline.process(
                 imageWidth = source.width,
@@ -45,12 +47,23 @@ class PhotoTileProcessor(
                 rgbaFile = output,
                 width = sink.width,
                 height = sink.height
-            )
+            ).also { completedArtifact = it }
         } catch (failure: Throwable) {
+            primaryFailure = failure
             runCatching { sink.abort() }.onFailure(failure::addSuppressed)
             throw failure
         } finally {
-            source.close()
+            try {
+                source.close()
+            } catch (closeFailure: Throwable) {
+                val originalFailure = primaryFailure
+                if (originalFailure != null) {
+                    originalFailure.addSuppressed(closeFailure)
+                } else {
+                    completedArtifact?.delete()
+                    throw closeFailure
+                }
+            }
         }
     }
 
