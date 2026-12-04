@@ -1,5 +1,6 @@
 package com.thsantz.aiupscalestudio
 
+import android.app.ActivityManager
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Color
@@ -139,6 +140,13 @@ private fun StudioHome() {
                 var artifact: com.thsantz.aiupscalestudio.media.PhotoProcessingArtifact? = null
                 try {
                     val requiredBytes = inspection.estimatedFourXOutputBytes
+                    val memoryInfo = ActivityManager.MemoryInfo()
+                    context.getSystemService(ActivityManager::class.java)?.getMemoryInfo(memoryInfo)
+                    if (memoryInfo.availMem > 0L) {
+                        require(memoryInfo.availMem >= 768L * 1024L * 1024L) {
+                            "Pouca RAM disponível. Feche outros aplicativos antes de iniciar o upscale."
+                        }
+                    }
                     val freeBytes = StatFs(context.cacheDir.absolutePath).availableBytes
                     require(requiredBytes <= freeBytes - 64L * 1024L * 1024L) {
                         "Espaço temporário insuficiente. A saída 4x exige aproximadamente ${formatBytes(requiredBytes)} livres no cache."
