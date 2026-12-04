@@ -13,7 +13,8 @@
 - [x] Leitura inicial de dimensões, MIME e tamanho de imagem em I/O.
 - [x] Leitura do EXIF para identificar rotação e espelhamento da foto.
 - [x] Prévia limitada em memória com aplicação das oito orientações EXIF.
-- [ ] Adaptador de decodificação regional em resolução total; metadados completos de foto/vídeo.
+- [x] Adaptador Android inicial de decodificação regional com BitmapRegionDecoder para imagens com EXIF normal.
+- [ ] Suporte a todas as orientações EXIF no acesso regional; metadados completos de foto/vídeo.
 - [x] Escritor de bitmap para URI de destino via Storage Access Framework (JPEG/PNG/WebP); integração com seletor de destino pendente.
 - [ ] Fluxo de exportação completo na interface, sem sobrescrever o original.
 - [ ] Testes instrumentados com arquivos grandes, rotação EXIF e pouco armazenamento.
@@ -25,7 +26,7 @@
 - [x] Planejador de tiles com sobreposição, bordas e regiões de recorte.
 - [x] Orquestração sequencial genérica de tiles, com progresso, cancelamento e escrita incremental por adaptadores.
 - [x] Testes unitários do pipeline para sequência, dimensões, progresso e limpeza após falha.
-- [ ] Adaptadores reais de decodificação regional, inferência do modelo, crop e escrita/recomposição em arquivo (o pipeline e o contrato de crop já existem; falta a implementação Android).
+- [ ] Adaptadores reais de inferência do modelo, crop e escrita/recomposição em arquivo (decodificador Android inicial implementado; EXIF não-normal ainda bloqueado explicitamente).
 - [ ] Exportação da imagem processada via Storage Access Framework.
 - [ ] Medir qualidade, velocidade, RAM e temperatura.
 
