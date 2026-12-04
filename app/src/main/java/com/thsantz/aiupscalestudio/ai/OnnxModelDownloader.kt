@@ -14,6 +14,7 @@ import java.security.MessageDigest
 import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
+import java.util.UUID
 
 data class RemoteOnnxModel(
     val id: String,
@@ -68,10 +69,7 @@ object OnnxModelDownloader {
         val root = privateModelsDirectory.canonicalFile
         val destination = File(root, model.fileName).canonicalFile
         require(destination.parentFile == root) { "Nome de arquivo de modelo inválido." }
-        val temporary = File(root, "${model.fileName}.download.tmp")
-        if (temporary.exists() && !temporary.delete()) {
-            throw IllegalStateException("Não foi possível limpar o download temporário anterior.")
-        }
+        val temporary = File(root, "${model.id}-${UUID.randomUUID()}.download.tmp")
 
         try {
             downloadToFile(model, temporary, onProgress)
