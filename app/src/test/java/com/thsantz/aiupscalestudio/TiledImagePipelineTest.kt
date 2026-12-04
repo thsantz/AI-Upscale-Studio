@@ -1,0 +1,105 @@
+package com.thsantz.aiupscalestudio
+
+import com.thsantz.aiupscalestudio.media.ImageRect
+import com.thsantz.aiupscalestudio.media.TileCropper
+import com.thsantz.aiupscalestudio.media.TileImageSink
+import com.thsantz.aiupscalestudio.media.TileImageSource
+import com.thsantz.aiupscalestudio.media.TileInference
+import com.thsantz.aiupscalestudio.media.TileProgress
+import com.thsantz.aiupscalestudio.media.TiledImagePipeline
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class TiledImagePipelineTest {
+    @Test
+    fun processesTilesSequentiallyAndWritesScaledCoreRegions() = runBlocking {
+        val readRects = mutableListOf<ImageRect>()
+        val writes = mutableListOf<Triple<Int, Int, Int>>()
+        val progress = mutableListOf<TileProgress>()
+        var outputSize = 0 to 0
+        var finished = false
+        var aborted = false
+
+        TiledImagePipeline.process(
+            imageWidth = 500,
+            imageHeight = 300,
+            scale = 2,
+            tileEdge = 256,
+            overlap = 16,
+            source = object : TileImageSource<Int> {
+                override suspend fun read(rect: ImageRect): Int {
+                    readRects += rect
+                    return rect.width * rect.height
+                }
+            },
+            inference = object : TileInference<Int> {
+                override suspend fun upscale(tile: Int, scale: Int) = tile * scale
+            },
+            cropper = object : TileCropper<Int> {
+                override fun crop(tile: Int, left: Int, top: Int, right: Int, bottom: Int): Int {
+                    assertTrue(right > left)
+                    assertTrue(bottom > top)
+                    return tile
+                }
+            },
+            sink = object : TileImageSink<Int> {
+                override suspend fun begin(width: Int, height: Int) {
+                    outputSize = width to height
+                }
+                override suspend fun writeCore(tile: Int, outputLeft: Int, outputTop: Int) {
+                    writes += Triple(tile, outputLeft, outputTop)
+                }
+                override suspend fun finish() { finished = true }
+                override suspend fun abort() { aborted = true }
+            },
+            onProgress = { progress += it }
+        )
+
+        assertEquals(1000 to 600, outputSize)
+        assertEquals(readRects.size, writes.size)
+        assertEquals(readRects.size, progress.size)
+        assertEquals(100, progress.last().percent)
+        assertTrue(finished)
+        assertTrue(!aborted)
+        assertEquals(0, writes.first().second)
+        assertEquals(0, writes.first().third)
+    }
+
+    @Test
+    fun abortsOutputWhenInferenceFails() = runBlocking {
+        var aborted = false
+        var finished = false
+        try {
+            TiledImagePipeline.process(
+                imageWidth = 128,
+                imageHeight = 128,
+                scale = 2,
+                tileEdge = 256,
+                overlap = 16,
+                source = object : TileImageSource<Int> {
+                    override suspend fun read(rect: ImageRect) = 1
+                },
+                inference = object : TileInference<Int> {
+                    override suspend fun upscale(tile: Int, scale: Int): Int {
+                        error("inference failed")
+                    }
+                },
+                cropper = object : TileCropper<Int> {
+                    override fun crop(tile: Int, left: Int, top: Int, right: Int, bottom: Int) = tile
+                },
+                sink = object : TileImageSink<Int> {
+                    override suspend fun begin(width: Int, height: Int) = Unit
+                    override suspend fun writeCore(tile: Int, outputLeft: Int, outputTop: Int) = Unit
+                    override suspend fun finish() { finished = true }
+                    override suspend fun abort() { aborted = true }
+                }
+            )
+        } catch (expected: IllegalStateException) {
+            assertEquals("inference failed", expected.message)
+        }
+        assertTrue(aborted)
+        assertTrue(!finished)
+    }
+}
