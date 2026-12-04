@@ -1,0 +1,132 @@
+package com.thsantz.aiupscalestudio.ai
+
+import ai.onnxruntime.OnnxTensor
+import ai.onnxruntime.TensorInfo
+import android.graphics.Bitmap
+import android.graphics.Color
+import com.thsantz.aiupscalestudio.media.TileInference
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
+import java.nio.ByteOrder
+import java.nio.FloatBuffer
+import kotlin.math.roundToInt
+
+enum class ModelChannelOrder { RGB, BGR }
+
+/**
+ * Explicit tensor contract for an exported image super-resolution ONNX model.
+ * Supports float32 NCHW tensors shaped [1,3,H,W].
+ */
+data class OnnxImageModelSpec(
+    val inputName: String,
+    val outputName: String,
+    val scaleFactor: Int,
+    val channelOrder: ModelChannelOrder = ModelChannelOrder.RGB,
+    val inputScale: Float = 1f / 255f,
+    val inputBias: Float = 0f,
+    val outputScale: Float = 255f,
+    val outputBias: Float = 0f
+) {
+    init {
+        require(inputName.isNotBlank() && outputName.isNotBlank())
+        require(scaleFactor in setOf(2, 3, 4, 8))
+        require(inputScale.isFinite() && inputScale != 0f && inputBias.isFinite())
+        require(outputScale.isFinite() && outputBias.isFinite())
+    }
+}
+
+/** Real ONNX inference adapter for Android Bitmap tiles. */
+class OnnxBitmapTileInference(
+    private val model: OnnxModelSession,
+    private val spec: OnnxImageModelSpec
+) : TileInference<Bitmap> {
+    private val inferenceLock = Any()
+
+    override suspend fun upscale(tile: Bitmap, scale: Int): Bitmap = withContext(Dispatchers.Default) {
+        currentCoroutineContext().ensureActive()
+        require(!tile.isRecycled) { "O tile de entrada já foi liberado." }
+        require(scale == spec.scaleFactor) {
+            "Este modelo suporta ${spec.scaleFactor}x, mas foi solicitado ${scale}x."
+        }
+
+        synchronized(inferenceLock) {
+            val inputWidth = tile.width
+            val inputHeight = tile.height
+            val inputPixels = IntArray(Math.multiplyExact(inputWidth, inputHeight))
+            tile.getPixels(inputPixels, 0, inputWidth, 0, 0, inputWidth, inputHeight)
+
+            val tensorData = FloatBuffer.allocateDirect(
+                Math.multiplyExact(inputPixels.size, 3) * Float.SIZE_BYTES
+            ).order(ByteOrder.nativeOrder()).asFloatBuffer()
+            val planeSize = inputPixels.size
+            for (index in inputPixels.indices) {
+                val color = inputPixels[index]
+                val red = Color.red(color) * spec.inputScale + spec.inputBias
+                val green = Color.green(color) * spec.inputScale + spec.inputBias
+                val blue = Color.blue(color) * spec.inputScale + spec.inputBias
+                if (spec.channelOrder == ModelChannelOrder.RGB) {
+                    tensorData.put(index, red)
+                    tensorData.put(planeSize + index, green)
+                    tensorData.put(planeSize * 2 + index, blue)
+                } else {
+                    tensorData.put(index, blue)
+                    tensorData.put(planeSize + index, green)
+                    tensorData.put(planeSize * 2 + index, red)
+                }
+            }
+            tensorData.position(0)
+
+            val inputTensor = OnnxTensor.createTensor(
+                model.environment,
+                tensorData,
+                longArrayOf(1, 3, inputHeight.toLong(), inputWidth.toLong())
+            )
+            try {
+                currentCoroutineContext().ensureActive()
+                model.session.run(mapOf(spec.inputName to inputTensor)).use { result ->
+                    val output = result.get(spec.outputName) as? OnnxTensor
+                        ?: throw IllegalStateException("A saída do modelo não é um tensor.")
+                    val info = output.info as? TensorInfo
+                        ?: throw IllegalStateException("O modelo retornou metadados de tensor inválidos.")
+                    val shape = info.shape
+                    require(shape.size == 4 && shape[0] == 1L && shape[1] == 3L) {
+                        "O modelo deve retornar um tensor NCHW [1,3,H,W]."
+                    }
+                    val expectedWidth = Math.multiplyExact(inputWidth, spec.scaleFactor)
+                    val expectedHeight = Math.multiplyExact(inputHeight, spec.scaleFactor)
+                    require(shape[2] == expectedHeight.toLong() && shape[3] == expectedWidth.toLong()) {
+                        "A dimensão de saída não corresponde à escala declarada no catálogo."
+                    }
+
+                    val outputData = output.floatBuffer
+                        ?: throw IllegalStateException("A saída do modelo não pode ser convertida para float32.")
+                    val outputPlane = Math.multiplyExact(expectedWidth, expectedHeight)
+                    val expectedValues = Math.multiplyExact(outputPlane, 3)
+                    require(outputData.remaining() >= expectedValues) {
+                        "O tensor de saída contém menos valores que o esperado."
+                    }
+                    val pixels = IntArray(outputPlane)
+                    for (index in 0 until outputPlane) {
+                        val first = outputData.get(index)
+                        val green = outputData.get(outputPlane + index)
+                        val third = outputData.get(outputPlane * 2 + index)
+                        val redValue = if (spec.channelOrder == ModelChannelOrder.RGB) first else third
+                        val blueValue = if (spec.channelOrder == ModelChannelOrder.RGB) third else first
+                        val red = ((redValue * spec.outputScale + spec.outputBias).roundToInt()).coerceIn(0, 255)
+                        val greenValue = ((green * spec.outputScale + spec.outputBias).roundToInt()).coerceIn(0, 255)
+                        val blue = ((blueValue * spec.outputScale + spec.outputBias).roundToInt()).coerceIn(0, 255)
+                        pixels[index] = Color.rgb(red, greenValue, blue)
+                    }
+                    currentCoroutineContext().ensureActive()
+                    Bitmap.createBitmap(expectedWidth, expectedHeight, Bitmap.Config.ARGB_8888).also {
+                        it.setPixels(pixels, 0, expectedWidth, 0, 0, expectedWidth, expectedHeight)
+                    }
+                }
+            } finally {
+                inputTensor.close()
+            }
+        }
+    }
+}
