@@ -92,8 +92,17 @@ class OnnxBitmapTileInference(
             try {
                 coroutineContext.ensureActive()
                 model.session.run(mapOf(spec.inputName to inputTensor)).use { result ->
-                    val output = result.get(spec.outputName) as? OnnxTensor
-                        ?: throw IllegalStateException("A saída do modelo não é um tensor.")
+                    // OrtSession.Result.get(String) returns Optional<OnnxValue>, not OnnxValue.
+                    // Unwrap it before checking the concrete ONNX value type.
+                    val outputValue = result.get(spec.outputName).orElseThrow {
+                        IllegalStateException(
+                            "A saída '${spec.outputName}' não foi retornada. Saídas disponíveis: ${model.outputNames.joinToString()}."
+                        )
+                    }
+                    val output = outputValue as? OnnxTensor
+                        ?: throw IllegalStateException(
+                            "A saída '${spec.outputName}' existe, mas é ${outputValue.type}, não um tensor."
+                        )
                     val info = output.info as? TensorInfo
                         ?: throw IllegalStateException("O modelo retornou metadados de tensor inválidos.")
                     val shape = info.shape
