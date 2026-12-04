@@ -52,7 +52,9 @@ class PhotoTileProcessor(
             ).also { completedArtifact = it }
         } catch (failure: Throwable) {
             primaryFailure = failure
-            runCatching { sink.abort() }.onFailure(failure::addSuppressed)
+            runCatching { sink.abort() }.onFailure { cleanupFailure ->
+                if (cleanupFailure !== failure) failure.addSuppressed(cleanupFailure)
+            }
             throw failure
         } finally {
             try {
@@ -60,7 +62,7 @@ class PhotoTileProcessor(
             } catch (closeFailure: Throwable) {
                 val originalFailure = primaryFailure
                 if (originalFailure != null) {
-                    originalFailure.addSuppressed(closeFailure)
+                    if (originalFailure !== closeFailure) originalFailure.addSuppressed(closeFailure)
                 } else {
                     completedArtifact?.delete()
                     throw closeFailure
