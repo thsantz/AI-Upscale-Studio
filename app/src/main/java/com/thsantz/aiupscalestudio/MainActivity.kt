@@ -5,17 +5,21 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.Button
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.thsantz.aiupscalestudio.device.DeviceProfileInspector
+import com.thsantz.aiupscalestudio.device.ProcessingAdvisor
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -32,9 +36,14 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun StudioHome() {
+    val context = LocalContext.current
+    val device = remember(context) { DeviceProfileInspector.inspect(context) }
+    val recommendation = remember(device) { ProcessingAdvisor.recommend(device) }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .verticalScroll(rememberScrollState())
             .padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
@@ -43,12 +52,38 @@ private fun StudioHome() {
             "Restaure e amplie fotos e vídeos com ferramentas de IA.",
             style = MaterialTheme.typography.bodyLarge
         )
+
         StudioModuleCard("Photo AI", "Upscale, nitidez, redução de ruído e restauração de fotos.")
         StudioModuleCard("Video AI", "Melhoria por quadros, desentrelaçamento e restauração.")
         StudioModuleCard("Face Lab", "Ferramentas de recuperação facial.")
         StudioModuleCard("AI Model Hub", "Gerencie modelos baixados e atualizações.")
+
+        Card {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Text("Diagnóstico do aparelho", style = MaterialTheme.typography.titleLarge)
+                Text("${device.manufacturer} ${device.model}")
+                Text("Android ${device.androidRelease} (API ${device.sdkInt})")
+                Text("RAM total: ${"%.1f".format(device.ramGiB)} GB")
+                Text("RAM disponível: ${"%.1f".format(device.availableRamGiB)} GB")
+                Text("Armazenamento livre: ${"%.1f".format(device.availableStorageGiB)} GB")
+                Text("Arquiteturas: ${device.supportedAbis.joinToString()}")
+                Text("Recurso Vulkan detectado: ${if (device.hasVulkanFeature) "Sim" else "Não"}")
+                Text("Perfil recomendado: ${recommendation.profileName}", style = MaterialTheme.typography.titleMedium)
+                Text("Escala inicial recomendada: até ${recommendation.maxRecommendedScale}x")
+                Text("Tile sugerido: ${recommendation.preferredTileEdge}px")
+                recommendation.notes.forEach { Text("• $it", style = MaterialTheme.typography.bodySmall) }
+                Text(
+                    "A detecção de Vulkan não garante suporte de cada modelo; o backend será validado individualmente.",
+                    style = MaterialTheme.typography.bodySmall
+                )
+            }
+        }
+
         Text(
-            "Prévia da interface — os motores de IA serão integrados e validados por etapas.",
+            "Base técnica em desenvolvimento. Os motores de IA ainda não estão integrados.",
             style = MaterialTheme.typography.bodySmall
         )
     }
