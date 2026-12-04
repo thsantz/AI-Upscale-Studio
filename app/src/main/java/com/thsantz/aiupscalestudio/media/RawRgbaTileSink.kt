@@ -31,7 +31,7 @@ class RawRgbaTileSink(
 
     override suspend fun begin(width: Int, height: Int) = withContext(Dispatchers.IO) {
         require(width > 0 && height > 0) { "Dimensões de saída inválidas." }
-        check(output == null) { "O destino já foi inicializado." }
+        check(output == null && resultFile == null) { "Este destino já foi utilizado." }
         val byteCount = Math.multiplyExact(
             Math.multiplyExact(width.toLong(), height.toLong()),
             BYTES_PER_PIXEL.toLong()
