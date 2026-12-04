@@ -19,6 +19,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -28,6 +29,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.thsantz.aiupscalestudio.device.DeviceProfileInspector
 import com.thsantz.aiupscalestudio.device.ProcessingAdvisor
+import com.thsantz.aiupscalestudio.media.ImageInspection
+import com.thsantz.aiupscalestudio.media.ImageInspector
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -49,6 +52,21 @@ private fun StudioHome() {
     val recommendation = remember(device) { ProcessingAdvisor.recommend(device) }
     var selectedMedia by remember { mutableStateOf<Uri?>(null) }
     var selectedMediaType by remember { mutableStateOf<String?>(null) }
+    var imageInspection by remember { mutableStateOf<ImageInspection?>(null) }
+    var inspectionError by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(selectedMedia, selectedMediaType) {
+        imageInspection = null
+        inspectionError = null
+        val uri = selectedMedia
+        if (uri != null && selectedMediaType == "Foto") {
+            try {
+                imageInspection = ImageInspector.inspect(context.contentResolver, uri)
+            } catch (error: Exception) {
+                inspectionError = error.message ?: "Falha ao analisar a imagem."
+            }
+        }
+    }
 
     fun retainSelection(uri: Uri?, type: String) {
         if (uri == null) return
@@ -84,6 +102,22 @@ private fun StudioHome() {
                     Text("Arquivo selecionado: $selectedMediaType")
                     Text(selectedMedia.toString(), style = MaterialTheme.typography.bodySmall)
                     Text("A seleção está pronta. O processamento será habilitado quando o motor correspondente estiver integrado.", style = MaterialTheme.typography.bodySmall)
+                    if (selectedMediaType == "Foto") {
+                        when {
+                            imageInspection != null -> {
+                                val info = imageInspection!!
+                                Text("Análise da imagem", style = MaterialTheme.typography.titleMedium)
+                                Text("${info.displayName ?: "Imagem"} • ${info.width} × ${info.height} (${String.format("%.2f", info.megapixels)} MP)")
+                                Text("Formato: ${info.mimeType ?: "não informado"}")
+                                Text("Arquivo: ${info.fileSizeBytes?.let { formatBytes(it) } ?: "tamanho desconhecido"}")
+                                Text("Memória estimada para decodificar: ${formatBytes(info.estimatedDecodedBytes)}")
+                                Text("Pixels estimados para saída 4x: ${formatBytes(info.estimatedFourXOutputBytes)}")
+                                info.warnings.forEach { Text("Atenção: $it", style = MaterialTheme.typography.bodySmall) }
+                            }
+                            inspectionError != null -> Text("Não foi possível analisar: $inspectionError", style = MaterialTheme.typography.bodySmall)
+                            else -> Text("Analisando dimensões e metadados…", style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
                 } else {
                     Text("Nenhum arquivo selecionado.")
                 }
@@ -124,4 +158,13 @@ private fun StudioModuleCard(title: String, description: String) {
             Text(description, style = MaterialTheme.typography.bodyMedium)
         }
     }
+}
+
+private fun formatBytes(bytes: Long): String {
+    if (bytes < 1024L) return "$bytes B"
+    val units = listOf("KB", "MB", "GB", "TB")
+    var value = bytes.toDouble()
+    var unit = -1
+    do { value /= 1024.0; unit++ } while (value >= 1024.0 && unit < units.lastIndex)
+    return String.format("%.1f %s", value, units[unit])
 }
