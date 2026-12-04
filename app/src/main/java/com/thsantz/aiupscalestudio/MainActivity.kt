@@ -223,24 +223,27 @@ private fun StudioHome() {
                             var inputBitmap: Bitmap? = null
                             var outputBitmap: Bitmap? = null
                             try {
-                                session = PhotoModelInstaller.installAndOpen(
+                                val openedSession = PhotoModelInstaller.installAndOpen(
                                     asset = modelAsset,
                                     privateModelsDirectory = modelDirectory
                                 )
-                                inputBitmap = Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888)
+                                session = openedSession
+                                val sourceBitmap = Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888)
+                                inputBitmap = sourceBitmap
                                 val pixels = IntArray(16 * 16) { index ->
                                     val x = index % 16
                                     val y = index / 16
                                     Color.rgb(x * 16, y * 16, (x + y) * 8)
                                 }
-                                inputBitmap.setPixels(pixels, 0, 16, 0, 0, 16, 16)
-                                outputBitmap = OnnxBitmapTileInference(session, modelAsset.tensorSpec)
-                                    .upscale(inputBitmap, 4)
-                                check(outputBitmap.width == 64 && outputBitmap.height == 64) {
+                                sourceBitmap.setPixels(pixels, 0, 16, 0, 0, 16, 16)
+                                val resultBitmap = OnnxBitmapTileInference(openedSession, modelAsset.tensorSpec)
+                                    .upscale(sourceBitmap, 4)
+                                outputBitmap = resultBitmap
+                                check(resultBitmap.width == 64 && resultBitmap.height == 64) {
                                     "O modelo retornou dimensões inesperadas."
                                 }
-                                val backend = session.requestedBackend.name
-                                val fallback = session.fallbackReason?.let { " • fallback: $it" } ?: ""
+                                val backend = openedSession.requestedBackend.name
+                                val fallback = openedSession.fallbackReason?.let { " • fallback: $it" } ?: ""
                                 modelStatus = "Teste de IA concluído: 16×16 → 64×64 • backend $backend$fallback"
                             } catch (cancelled: CancellationException) {
                                 throw cancelled
