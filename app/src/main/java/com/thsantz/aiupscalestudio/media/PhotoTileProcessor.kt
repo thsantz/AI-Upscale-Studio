@@ -1,0 +1,104 @@
+package com.thsantz.aiupscalestudio.media
+
+import android.content.ContentResolver
+import android.graphics.Bitmap
+import android.net.Uri
+import java.io.Closeable
+import java.io.File
+import java.io.IOException
+
+/**
+ * Concrete Android bridge: regional decoding -> tiled inference -> disk-backed RGBA canvas.
+ * A real model implementation is supplied through [TileInference]; no placeholder AI is run.
+ */
+class PhotoTileProcessor(
+    private val contentResolver: ContentResolver,
+    private val cacheDirectory: File
+) {
+    suspend fun process(
+        input: Uri,
+        scale: Int,
+        tileEdge: Int,
+        overlap: Int,
+        inference: TileInference<Bitmap>,
+        onProgress: (TileProgress) -> Unit = {}
+    ): PhotoProcessingArtifact {
+        val source = AndroidBitmapRegionSource.open(contentResolver, input)
+        val sink = RawRgbaTileSink(cacheDirectory)
+        try {
+            TiledImagePipeline.process(
+                imageWidth = source.width,
+                imageHeight = source.height,
+                scale = scale,
+                tileEdge = tileEdge,
+                overlap = overlap,
+                source = source,
+                inference = inference,
+                cropper = AndroidBitmapTileCropper,
+                sink = sink,
+                release = { bitmap -> if (!bitmap.isRecycled) bitmap.recycle() },
+                onProgress = onProgress
+            )
+            val output = sink.resultFile
+                ?: throw IOException("O processamento terminou sem gerar o arquivo de saída.")
+            return PhotoProcessingArtifact(
+                rgbaFile = output,
+                width = sink.width,
+                height = sink.height
+            )
+        } catch (failure: Throwable) {
+            runCatching { sink.abort() }.onFailure(failure::addSuppressed)
+            throw failure
+        } finally {
+            source.close()
+        }
+    }
+
+    suspend fun exportPng(
+        artifact: PhotoProcessingArtifact,
+        destination: Uri
+    ): Result<Unit> = ImageExporter.writeRgbaPng(
+        resolver = contentResolver,
+        rgbaFile = artifact.rgbaFile,
+        width = artifact.width,
+        height = artifact.height,
+        destination = destination
+    )
+}
+
+/** Crops the non-overlapping core from an upscaled Android bitmap tile. */
+object AndroidBitmapTileCropper : TileCropper<Bitmap> {
+    override fun crop(tile: Bitmap, left: Int, top: Int, right: Int, bottom: Int): Bitmap {
+        require(!tile.isRecycled) { "O tile de entrada já foi liberado." }
+        require(left >= 0 && top >= 0 && right <= tile.width && bottom <= tile.height &&
+            right > left && bottom > top) {
+            "A região central do tile está fora dos limites."
+        }
+        return if (left == 0 && top == 0 && right == tile.width && bottom == tile.height) {
+            tile
+        } else {
+            Bitmap.createBitmap(tile, left, top, right - left, bottom - top)
+        }
+    }
+}
+
+/**
+ * Temporary processing result. The caller must call [delete] after export or cancellation.
+ * It is deliberately not automatically deleted when exported so the user can retry saving.
+ */
+data class PhotoProcessingArtifact(
+    val rgbaFile: File,
+    val width: Int,
+    val height: Int
+) : Closeable {
+    init {
+        require(width > 0 && height > 0)
+        require(rgbaFile.isFile)
+    }
+
+    override fun close() {
+        delete()
+    }
+
+    fun delete(): Boolean = !rgbaFile.exists() || rgbaFile.delete()
+}
