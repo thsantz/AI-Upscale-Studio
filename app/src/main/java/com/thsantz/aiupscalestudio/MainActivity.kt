@@ -9,16 +9,21 @@ import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.Image
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -31,6 +36,7 @@ import com.thsantz.aiupscalestudio.device.DeviceProfileInspector
 import com.thsantz.aiupscalestudio.device.ProcessingAdvisor
 import com.thsantz.aiupscalestudio.media.ImageInspection
 import com.thsantz.aiupscalestudio.media.ImageInspector
+import com.thsantz.aiupscalestudio.media.ImageDecoder
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -54,14 +60,18 @@ private fun StudioHome() {
     var selectedMediaType by remember { mutableStateOf<String?>(null) }
     var imageInspection by remember { mutableStateOf<ImageInspection?>(null) }
     var inspectionError by remember { mutableStateOf<String?>(null) }
+    var previewBitmap by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
 
     LaunchedEffect(selectedMedia, selectedMediaType) {
         imageInspection = null
         inspectionError = null
+        previewBitmap?.let { if (!it.isRecycled) it.recycle() }
+        previewBitmap = null
         val uri = selectedMedia
         if (uri != null && selectedMediaType == "Foto") {
             try {
                 imageInspection = ImageInspector.inspect(context.contentResolver, uri)
+                previewBitmap = ImageDecoder.decodeOrientedPreview(context.contentResolver, uri).bitmap
             } catch (error: Exception) {
                 inspectionError = error.message ?: "Falha ao analisar a imagem."
             }
@@ -113,6 +123,14 @@ private fun StudioHome() {
                                 Text("Arquivo: ${info.fileSizeBytes?.let { formatBytes(it) } ?: "tamanho desconhecido"}")
                                 Text("Memória estimada para decodificar: ${formatBytes(info.estimatedDecodedBytes)}")
                                 Text("Pixels estimados para saída 4x: ${formatBytes(info.estimatedFourXOutputBytes)}")
+                                previewBitmap?.let { bitmap ->
+                                    Image(
+                                        bitmap = bitmap.asImageBitmap(),
+                                        contentDescription = "Prévia com orientação EXIF corrigida",
+                                        modifier = Modifier.fillMaxWidth().heightIn(max = 320.dp),
+                                        contentScale = ContentScale.Fit
+                                    )
+                                }
                                 info.warnings.forEach { Text("Atenção: $it", style = MaterialTheme.typography.bodySmall) }
                             }
                             inspectionError != null -> Text("Não foi possível analisar: $inspectionError", style = MaterialTheme.typography.bodySmall)
