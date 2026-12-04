@@ -274,7 +274,7 @@ private fun StudioHome() {
                     Text(if (modelInstalled) "Modelo instalado" else if (modelDownloading) "Baixando…" else "Baixar modelo 4x")
                 }
                 Button(
-                    enabled = modelInstalled && !modelDownloading && !modelValidating,
+                    enabled = modelInstalled && !modelDownloading && !modelValidating && !photoProcessing,
                     onClick = {
                         coroutineScope.launch {
                             modelValidating = true
