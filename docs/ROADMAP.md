@@ -18,6 +18,8 @@
 - [ ] Testes instrumentados da transformação visual EXIF em aparelhos Android.
 - [x] Escritor de bitmap para URI SAF em JPEG/PNG/WebP.
 - [x] Exportador PNG em streaming do arquivo RGBA para URI SAF, sem bitmap final completo em RAM.
+- [x] Prévia pós-processamento limitada a 1024 px, decodificada linha a linha do RGBA em disco.
+- [x] Limpeza do documento de destino quando a exportação falha ou é cancelada.
 - [ ] Teste funcional de exportação PNG em aparelhos, com arquivos grandes, EXIF e pouco armazenamento.
 - [x] Planejador de tiles com testes unitários.
 
@@ -37,6 +39,7 @@
 - [x] Cancelamento do processamento de foto na interface.
 - [x] Proteções iniciais de RAM e armazenamento antes de processar.
 - [ ] Validar a revisão mais recente em CI após os últimos commits.
+- [ ] Validar em aparelho a fidelidade da prévia reduzida em relação ao PNG exportado.
 - [ ] Executar upscale real em Redmi Pad Pro e Galaxy S23 e inspecionar o PNG resultante.
 - [ ] Medir qualidade, velocidade, RAM, temperatura e artefatos nas bordas dos tiles.
 - [ ] Comparar um modelo mais leve para aparelhos com menos memória.
