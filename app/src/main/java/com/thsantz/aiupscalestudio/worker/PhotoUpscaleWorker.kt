@@ -6,7 +6,6 @@ import android.app.NotificationManager
 import android.content.Context
 import android.net.Uri
 import android.os.Build
-import android.os.StatFs
 import androidx.work.CoroutineWorker
 import androidx.work.ForegroundInfo
 import androidx.work.WorkerParameters
@@ -47,7 +46,7 @@ class PhotoUpscaleWorker(
         var artifact: PhotoProcessingArtifact? = null
         var session: com.thsantz.aiupscalestudio.ai.OnnxModelSession? = null
         var exportCompleted = false
-        try {
+        return try {
             val asset = PhotoModelCatalog.realEsrganX4Plus
             require(scale == 4) {
                 "O modelo fotográfico instalado atualmente suporta apenas saída 4x."
