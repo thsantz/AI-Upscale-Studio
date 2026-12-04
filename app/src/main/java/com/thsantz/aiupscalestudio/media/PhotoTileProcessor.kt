@@ -6,6 +6,8 @@ import android.net.Uri
 import java.io.Closeable
 import java.io.File
 import java.io.IOException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * Concrete Android bridge: regional decoding -> tiled inference -> disk-backed RGBA canvas.
@@ -22,7 +24,7 @@ class PhotoTileProcessor(
         overlap: Int,
         inference: TileInference<Bitmap>,
         onProgress: (TileProgress) -> Unit = {}
-    ): PhotoProcessingArtifact {
+    ): PhotoProcessingArtifact = withContext(Dispatchers.IO) {
         val source = AndroidBitmapRegionSource.open(contentResolver, input)
         val sink = RawRgbaTileSink(cacheDirectory)
         var primaryFailure: Throwable? = null
