@@ -10,6 +10,7 @@ import com.thsantz.aiupscalestudio.media.TiledImagePipeline
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Assert.assertSame
 import org.junit.Test
 
 class TiledImagePipelineTest {
@@ -104,8 +105,8 @@ class TiledImagePipelineTest {
     }
     @Test
     fun releasesEachDistinctTileObjectAfterWriting() = runBlocking {
-        val released = mutableListOf<Int>()
-        val shared = 41
+        val released = mutableListOf<Any>()
+        val shared = Any()
         TiledImagePipeline.process(
             imageWidth = 100,
             imageHeight = 100,
@@ -132,7 +133,7 @@ class TiledImagePipelineTest {
         // The source, inference and cropper all return the same boxed object;
         // identity-based cleanup must release it exactly once.
         assertEquals(1, released.size)
-        assertEquals(shared, released.single())
+        assertSame(shared, released.single())
     }
 
 }
