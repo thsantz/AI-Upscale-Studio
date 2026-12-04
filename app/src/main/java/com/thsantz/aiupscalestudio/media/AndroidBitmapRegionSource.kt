@@ -4,6 +4,7 @@ import android.content.ContentResolver
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.BitmapRegionDecoder
+import android.graphics.Matrix
 import android.graphics.Rect
 import android.net.Uri
 import androidx.exifinterface.media.ExifInterface
@@ -11,58 +12,54 @@ import java.io.Closeable
 import java.io.IOException
 
 /**
- * Region decoder backed by Android's BitmapRegionDecoder.
- *
- * Only one decoded region is returned per call. The caller must close this
- * source when the job ends. EXIF orientations other than NORMAL are rejected
- * until the orientation-aware region coordinate mapper is implemented; silently
- * processing rotated pixels would produce incorrectly oriented output.
+ * Reads only requested regions and returns them in EXIF-oriented display
+ * coordinates. The caller must close this source when the job ends.
  */
 class AndroidBitmapRegionSource private constructor(
     private val decoder: BitmapRegionDecoder,
-    private val rawWidth: Int,
-    private val rawHeight: Int
+    private val mapper: ExifRegionMapper
 ) : TileImageSource<Bitmap>, Closeable {
 
-    val width: Int get() = rawWidth
-    val height: Int get() = rawHeight
+    val width: Int get() = mapper.displayWidth
+    val height: Int get() = mapper.displayHeight
 
     override suspend fun read(rect: ImageRect): Bitmap {
         check(!closed) { "O decodificador já foi fechado." }
-        require(rect.left >= 0 && rect.top >= 0 &&
-            rect.right <= rawWidth && rect.bottom <= rawHeight) {
-            "A região solicitada está fora dos limites da imagem."
-        }
+        val rawRect = mapper.toRaw(rect)
         val options = BitmapFactory.Options().apply {
             inPreferredConfig = Bitmap.Config.ARGB_8888
             inDither = false
             inMutable = false
         }
-        return decoder.decodeRegion(
-            Rect(rect.left, rect.top, rect.right, rect.bottom),
+        val raw = decoder.decodeRegion(
+            Rect(rawRect.left, rawRect.top, rawRect.right, rawRect.bottom),
             options
         ) ?: throw IOException("Não foi possível decodificar a região solicitada.")
+
+        val transform = orientationMatrix(mapper.orientation, raw.width, raw.height)
+            ?: return raw
+        return try {
+            Bitmap.createBitmap(raw, 0, 0, raw.width, raw.height, transform, false)
+                .also { oriented -> if (oriented !== raw) raw.recycle() }
+        } catch (failure: Throwable) {
+            raw.recycle()
+            throw failure
+        }
     }
 
     @Volatile
     private var closed = false
 
     override fun close() {
-        if (!closed) {
-            synchronized(this) {
-                if (!closed) {
-                    decoder.recycle()
-                    closed = true
-                }
+        if (!closed) synchronized(this) {
+            if (!closed) {
+                decoder.recycle()
+                closed = true
             }
         }
     }
 
     companion object {
-        /**
-         * Opens a seekable region decoder using a fresh ContentResolver stream.
-         * Providers that cannot supply a seekable stream may be unsupported.
-         */
         fun open(contentResolver: ContentResolver, uri: Uri): AndroidBitmapRegionSource {
             val orientation = contentResolver.openInputStream(uri)?.use { input ->
                 ExifInterface(input).getAttributeInt(
@@ -71,8 +68,8 @@ class AndroidBitmapRegionSource private constructor(
                 )
             } ?: throw IOException("Não foi possível abrir a imagem.")
 
-            require(orientation == ExifInterface.ORIENTATION_NORMAL) {
-                "Esta primeira versão do decodificador por regiões exige orientação EXIF normal."
+            require(orientation in ExifInterface.ORIENTATION_NORMAL..ExifInterface.ORIENTATION_ROTATE_270) {
+                "A imagem contém uma orientação EXIF inválida ou não suportada."
             }
 
             val decoder = contentResolver.openInputStream(uri)?.use { input ->
@@ -80,10 +77,30 @@ class AndroidBitmapRegionSource private constructor(
             } ?: throw IOException("O provedor não permitiu abrir a imagem para leitura regional.")
 
             return AndroidBitmapRegionSource(
-                decoder = decoder,
-                rawWidth = decoder.width,
-                rawHeight = decoder.height
+                decoder,
+                ExifRegionMapper(decoder.width, decoder.height, orientation)
             )
+        }
+
+        private fun orientationMatrix(orientation: Int, width: Int, height: Int): Matrix? {
+            val values = when (orientation) {
+                ExifInterface.ORIENTATION_FLIP_HORIZONTAL ->
+                    floatArrayOf(-1f, 0f, width.toFloat(), 0f, 1f, 0f, 0f, 0f, 1f)
+                ExifInterface.ORIENTATION_ROTATE_180 ->
+                    floatArrayOf(-1f, 0f, width.toFloat(), 0f, -1f, height.toFloat(), 0f, 0f, 1f)
+                ExifInterface.ORIENTATION_FLIP_VERTICAL ->
+                    floatArrayOf(1f, 0f, 0f, 0f, -1f, height.toFloat(), 0f, 0f, 1f)
+                ExifInterface.ORIENTATION_TRANSPOSE ->
+                    floatArrayOf(0f, 1f, 0f, 1f, 0f, 0f, 0f, 0f, 1f)
+                ExifInterface.ORIENTATION_ROTATE_90 ->
+                    floatArrayOf(0f, -1f, height.toFloat(), 1f, 0f, 0f, 0f, 0f, 1f)
+                ExifInterface.ORIENTATION_TRANSVERSE ->
+                    floatArrayOf(0f, -1f, height.toFloat(), -1f, 0f, width.toFloat(), 0f, 0f, 1f)
+                ExifInterface.ORIENTATION_ROTATE_270 ->
+                    floatArrayOf(0f, 1f, 0f, -1f, 0f, width.toFloat(), 0f, 0f, 1f)
+                else -> return null
+            }
+            return Matrix().apply { setValues(values) }
         }
     }
 }
