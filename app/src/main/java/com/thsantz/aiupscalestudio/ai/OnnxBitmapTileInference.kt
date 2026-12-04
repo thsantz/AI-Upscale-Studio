@@ -31,7 +31,7 @@ data class OnnxImageModelSpec(
 ) {
     init {
         require(inputName.isNotBlank() && outputName.isNotBlank())
-        require(scaleFactor in setOf(2, 3, 4, 8))
+        require(scaleFactor in setOf(2, 4, 8))
         require(inputScale.isFinite() && inputScale != 0f && inputBias.isFinite())
         require(outputScale.isFinite() && outputBias.isFinite())
     }
@@ -43,6 +43,11 @@ class OnnxBitmapTileInference(
     private val spec: OnnxImageModelSpec
 ) : TileInference<Bitmap> {
     private val inferenceLock = Any()
+
+    init {
+        require(spec.inputName in model.inputNames) { "O nome do tensor de entrada não existe no modelo." }
+        require(spec.outputName in model.outputNames) { "O nome do tensor de saída não existe no modelo." }
+    }
 
     override suspend fun upscale(tile: Bitmap, scale: Int): Bitmap = withContext(Dispatchers.Default) {
         currentCoroutineContext().ensureActive()
