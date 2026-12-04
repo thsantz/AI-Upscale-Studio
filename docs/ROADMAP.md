@@ -23,7 +23,8 @@
 - [ ] Comparar modelos candidatos e licenças.
 - [ ] Integrar primeiro backend de inferência.
 - [x] Planejador de tiles com sobreposição, bordas e regiões de recorte.
-- [ ] Inferência por tiles e recomposição da saída.
+- [x] Orquestração sequencial genérica de tiles, com progresso, cancelamento e escrita incremental por adaptadores.
+- [ ] Adaptadores reais de decodificação regional, inferência do modelo, crop e escrita/recomposição em arquivo.
 - [ ] Exportação da imagem processada via Storage Access Framework.
 - [ ] Medir qualidade, velocidade, RAM e temperatura.
 
