@@ -113,18 +113,18 @@ class TiledImagePipelineTest {
             scale = 2,
             tileEdge = 256,
             overlap = 16,
-            source = object : TileImageSource<Int> {
+            source = object : TileImageSource<Any> {
                 override suspend fun read(rect: ImageRect) = shared
             },
-            inference = object : TileInference<Int> {
-                override suspend fun upscale(tile: Int, scale: Int) = tile
+            inference = object : TileInference<Any> {
+                override suspend fun upscale(tile: Any, scale: Int) = tile
             },
-            cropper = object : TileCropper<Int> {
-                override fun crop(tile: Int, left: Int, top: Int, right: Int, bottom: Int) = tile
+            cropper = object : TileCropper<Any> {
+                override fun crop(tile: Any, left: Int, top: Int, right: Int, bottom: Int) = tile
             },
-            sink = object : TileImageSink<Int> {
+            sink = object : TileImageSink<Any> {
                 override suspend fun begin(width: Int, height: Int) = Unit
-                override suspend fun writeCore(tile: Int, outputLeft: Int, outputTop: Int) = Unit
+                override suspend fun writeCore(tile: Any, outputLeft: Int, outputTop: Int) = Unit
                 override suspend fun finish() = Unit
                 override suspend fun abort() = Unit
             },
