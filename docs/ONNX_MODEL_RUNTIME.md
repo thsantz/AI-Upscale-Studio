@@ -16,45 +16,40 @@ The Android app uses `com.microsoft.onnxruntime:onnxruntime-android` with an exp
 
 ## Image tensor contract
 
-`OnnxBitmapTileInference` currently supports float32 NCHW tensors with shape `[1,3,H,W]` and RGB or BGR channel order. Every model descriptor must provide:
+`OnnxBitmapTileInference` supports float32 NCHW tensors with shape `[1,3,H,W]` and RGB or BGR channel order. Every model descriptor provides exact input/output tensor names, scale factor, channel order and normalization values. The adapter validates tensor names, output dimensions and value count, serializes calls to one session and closes each input tensor and result after inference.
 
-- exact input and output tensor names;
-- scale factor (2x, 4x or 8x);
-- channel order;
-- input scale and bias;
-- output scale and bias.
+## Selected first photo model
 
-The adapter validates tensor names, output dimensions and value count. It serializes calls to one session and closes each input tensor and result after inference.
+The catalog uses the pinned Real-ESRGAN x4plus FP32 ONNX export from `othytenk/realesrgan-x4plus`.
 
-This is a generic ONNX image adapter, not yet a bundled or certified super-resolution model. A model export must be checked against its exact tensor contract before being published in the Model Hub.
+- Pinned download: `https://huggingface.co/othytenk/realesrgan-x4plus/resolve/b20f332/realesrgan_x4plus.onnx`
+- SHA-256: `ec90f9f71386729be0d7ffb324ac4c61a55f3539c8e7ff42ab57984952005ce9`
+- Size: approximately 67 MB
+- Input: `input`, float32 NCHW `[1,3,H,W]`, RGB divided by 255
+- Output: `output`, float32 NCHW `[1,3,4H,4W]`, RGB approximately 0..1; clamp and convert to 8-bit
+- Opset: 17; dynamic height and width
+- License: BSD-3-Clause; app notice at `licenses/REAL_ESRGAN_BSD_3_CLAUSE.txt`
 
-## Candidate model research
+The model card describes a 128-pixel tile as requiring roughly 90 MB per activation and recommends cropping a context margin from each tile. The app starts with 128-pixel tiles and a 16-pixel overlap; this is a conservative initial setting, not a device benchmark. The processing UI requires at least 4 GB total RAM and 1.5 GB currently available RAM, plus temporary storage for the RGBA output.
 
-Real-ESRGAN x4plus is a candidate for natural photographs. The upstream project is BSD-3-Clause and the mirrored model card describes the x4plus weights as approximately 67 MB under BSD-3-Clause with attribution. The weights are distributed as a PyTorch checkpoint, not as the ONNX graph expected by this Android runtime. Export/conversion, numerical parity, tiling seams, device performance and license notices still require verification.
+The model card reports parity checks against its PyTorch reference on sample tensors. That does not replace validation of this Android integration, photo quality, tile seams, speed, memory use and thermal behavior on target devices.
+
+## Download and activation
+
+The downloader requires HTTPS, follows only HTTPS redirects, enforces a maximum file size, writes to a unique temporary file, verifies SHA-256 and only then activates the model. The UI checks for at least 140 MB free before downloading. Model weights are stored privately by the app and excluded from Android backup/device transfer.
+
+## Remaining validation
+
+- Run the latest GitHub Actions build and unit tests after the most recent UI/catalog changes.
+- Validate actual inference and image output on Redmi Pad Pro and Galaxy S23.
+- Measure quality, tile seams, throughput, peak RAM and thermal throttling.
+- Compare a lighter model for lower-memory Android devices.
+- Measure ONNX Runtime APK size and consider a minimal operator build.
+- NNAPI/XNNPACK selection is not a performance guarantee; actual acceleration must be measured per device.
 
 References:
 - ONNX Runtime Android/mobile deployment: https://onnxruntime.ai/docs/tutorials/mobile/
 - ONNX Runtime NNAPI provider: https://onnxruntime.ai/docs/execution-providers/NNAPI-ExecutionProvider.html
 - ONNX Runtime XNNPACK provider: https://onnxruntime.ai/docs/execution-providers/Xnnpack-ExecutionProvider.html
+- Real-ESRGAN x4plus ONNX model card: https://huggingface.co/othytenk/realesrgan-x4plus
 - Real-ESRGAN upstream repository and license: https://github.com/xinntao/Real-ESRGAN
-- Real-ESRGAN x4plus model card and weight details: https://huggingface.co/amd/realesrgan-x4plus
-
-## First downloadable photo model
-
-The catalog now includes Real-ESRGAN x4plus FP32 ONNX from the verified `othytenk/realesrgan-x4plus` export.
-
-- Download: `https://huggingface.co/othytenk/realesrgan-x4plus/resolve/b20f332/realesrgan_x4plus.onnx`
-- SHA-256: `ec90f9f71386729be0d7ffb324ac4c61a55f3539c8e7ff42ab57984952005ce9`
-- Approximate download size: 67.1 MB
-- Tensor contract: `input` and `output`, float32 NCHW, RGB, input 0..1, output approximately 0..1, dynamic spatial dimensions, 4x scale
-- Recommended initial tile: 128 pixels with 16-pixel overlap; this is a conservative starting point, not a measured optimum
-- License: BSD-3-Clause; notice included at `licenses/REAL_ESRGAN_BSD_3_CLAUSE.txt`
-
-The download service requires HTTPS, follows only HTTPS redirects, enforces a maximum file size, downloads to a unique temporary file, verifies SHA-256, and only then atomically activates the model. The UI exposes an explicit download action and checks for at least 140 MB free before starting.
-
-## Not yet claimed complete
-
-- No model weights are bundled or downloaded by this change.
-- No model has passed Android numerical/visual quality tests.
-- NNAPI/XNNPACK are selected as requested providers; actual acceleration must be measured per device.
-- The runtime dependency increases APK size and should be revisited after a minimal operator build and ABI-size measurements.
