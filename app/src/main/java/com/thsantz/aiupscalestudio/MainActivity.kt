@@ -109,7 +109,7 @@ private fun StudioHome() {
                                 Text("Análise da imagem", style = MaterialTheme.typography.titleMedium)
                                 Text("${info.displayName ?: "Imagem"} • ${info.width} × ${info.height} (${String.format("%.2f", info.megapixels)} MP)")
                                 Text("Formato: ${info.mimeType ?: "não informado"}")
-                                Text("Orientação EXIF: ${info.rotationDegrees}°${if (info.rotationDegrees == 0) " (sem rotação)" else " (correção necessária na renderização)"}")
+                                Text("Orientação EXIF: ${info.rotationDegrees}°${if (info.isMirrored) " • espelhada" else ""}${if (info.rotationDegrees == 0 && !info.isMirrored) " (normal)" else " (correção necessária na renderização)"}")
                                 Text("Arquivo: ${info.fileSizeBytes?.let { formatBytes(it) } ?: "tamanho desconhecido"}")
                                 Text("Memória estimada para decodificar: ${formatBytes(info.estimatedDecodedBytes)}")
                                 Text("Pixels estimados para saída 4x: ${formatBytes(info.estimatedFourXOutputBytes)}")
