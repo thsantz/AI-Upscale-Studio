@@ -9,7 +9,7 @@
 - [ ] Validar compilação em ambiente Android/Gradle.
 
 ## Etapa 2 — Entrada e exportação de mídia
-- [ ] Seletor de fotos e vídeos via Storage Access Framework.
+- [x] Seletor inicial de fotos e vídeos via Storage Access Framework.
 - [ ] Leitura de metadados e orientação.
 - [ ] Exportação sem sobrescrever o original.
 - [ ] Testes com arquivos grandes e pouco armazenamento.
