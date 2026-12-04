@@ -371,7 +371,21 @@ private fun StudioHome() {
                     enabled = selectedMediaType == "Foto" && selectedMedia != null &&
                         imageInspection != null && modelInstalled && !modelDownloading &&
                         !modelValidating && !photoProcessing,
-                    onClick = { photoOutputPicker.launch("AI-Upscale-4x.png") }
+                    onClick = {
+                        val inspection = imageInspection
+                        val memoryInfo = ActivityManager.MemoryInfo()
+                        context.getSystemService(ActivityManager::class.java)?.getMemoryInfo(memoryInfo)
+                        val freeBytes = StatFs(context.cacheDir.absolutePath).availableBytes
+                        when {
+                            device.totalRamBytes < modelAsset.minimumRecommendedRamBytes ->
+                                photoStatus = "Este aparelho não atende à recomendação mínima de RAM total do modelo."
+                            memoryInfo.availMem < 1536L * 1024L * 1024L ->
+                                photoStatus = "Libere pelo menos 1,5 GB de RAM antes de iniciar."
+                            inspection == null || inspection.estimatedFourXOutputBytes > freeBytes - 64L * 1024L * 1024L ->
+                                photoStatus = "Espaço temporário insuficiente para gerar a imagem 4x."
+                            else -> photoOutputPicker.launch("AI-Upscale-4x.png")
+                        }
+                    }
                 ) {
                     Text("Ampliar foto 4x e salvar PNG")
                 }
