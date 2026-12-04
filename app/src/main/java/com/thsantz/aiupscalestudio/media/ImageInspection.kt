@@ -4,6 +4,7 @@ import android.content.ContentResolver
 import android.net.Uri
 import android.provider.OpenableColumns
 import android.graphics.BitmapFactory
+import androidx.exifinterface.media.ExifInterface
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -13,6 +14,8 @@ data class ImageInspection(
     val fileSizeBytes: Long?,
     val width: Int,
     val height: Int,
+    val exifOrientation: Int,
+    val rotationDegrees: Int,
     val estimatedDecodedBytes: Long,
     val estimatedFourXOutputBytes: Long,
     val warnings: List<String>
@@ -36,8 +39,20 @@ object ImageInspector {
                 }
 
             val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }
+            val boundsStream = resolver.openInputStream(uri)
                 ?: throw IllegalArgumentException("Não foi possível abrir a imagem selecionada.")
+            boundsStream.use { BitmapFactory.decodeStream(it, null, options) }
+
+            val exifOrientation = resolver.openInputStream(uri)?.use { stream ->
+                runCatching { ExifInterface(stream).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL) }
+                    .getOrDefault(ExifInterface.ORIENTATION_NORMAL)
+            } ?: ExifInterface.ORIENTATION_NORMAL
+            val rotationDegrees = when (exifOrientation) {
+                ExifInterface.ORIENTATION_ROTATE_90, ExifInterface.ORIENTATION_TRANSPOSE -> 90
+                ExifInterface.ORIENTATION_ROTATE_180 -> 180
+                ExifInterface.ORIENTATION_ROTATE_270, ExifInterface.ORIENTATION_TRANSVERSE -> 270
+                else -> 0
+            }
 
             val width = options.outWidth
             val height = options.outHeight
@@ -60,6 +75,8 @@ object ImageInspector {
                 fileSizeBytes = size,
                 width = width,
                 height = height,
+                exifOrientation = exifOrientation,
+                rotationDegrees = rotationDegrees,
                 estimatedDecodedBytes = decoded,
                 estimatedFourXOutputBytes = outputBytes,
                 warnings = warnings
