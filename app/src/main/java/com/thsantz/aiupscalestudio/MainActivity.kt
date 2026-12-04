@@ -171,10 +171,19 @@ private fun StudioHome() {
     var workInfos by remember { mutableStateOf<List<androidx.work.WorkInfo>>(emptyList()) }
     var activePhotoWorkId by remember { mutableStateOf<java.util.UUID?>(null) }
 
+    var reportedWorkStates by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     LaunchedEffect(context) {
+        AppOperationLog.record(context, "Tela principal iniciada", "manufacturer=${device.manufacturer} model=${device.model} sdk=${device.sdkInt}")
         androidx.work.WorkManager.getInstance(context)
             .getWorkInfosByTagFlow(com.thsantz.aiupscalestudio.worker.PhotoUpscaleWork.TAG)
             .collect { infos ->
+                infos.forEach { info ->
+                    val previous = reportedWorkStates[info.id.toString()]
+                    if (previous != info.state.name) {
+                        AppOperationLog.record(context, "Estado do trabalho alterado", "workId=${info.id} state=${info.state} attempt=${info.runAttemptCount}")
+                    }
+                }
+                reportedWorkStates = infos.associate { it.id.toString() to it.state.name }
                 workInfos = infos
                 val active = infos.firstOrNull {
                     it.state == androidx.work.WorkInfo.State.RUNNING ||
@@ -483,7 +492,7 @@ private fun StudioHome() {
                         val report = buildString {
                             appendLine("AI UPSCALE STUDIO — RELATÓRIO COMPLETO DA OPERAÇÃO")
                             appendLine("Gerado em: ${java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS Z", java.util.Locale.US).format(java.util.Date())}")
-                            appendLine("Versão: ${packageInfo.versionName} (${packageInfo.longVersionCode})")
+                            appendLine("Versão: ${packageInfo.versionName} (${packageInfo.versionCode})")
                             appendLine("Pacote: ${context.packageName}")
                             appendLine()
                             appendLine("=== APARELHO / SISTEMA ===")
