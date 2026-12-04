@@ -6,15 +6,16 @@
 - [x] Diagnóstico inicial de hardware e armazenamento.
 - [x] Recomendação conservadora de perfil por memória.
 - [x] Regras iniciais para catálogo seguro de modelos.
-- [ ] Validar compilação em ambiente Android/Gradle (workflow de CI adicionado; aguardando execução).
+- [ ] Validar compilação em ambiente Android/Gradle (workflow corrigido; aguardando nova execução).
 
 ## Etapa 2 — Entrada e exportação de mídia
 - [x] Seletor inicial de fotos e vídeos via Storage Access Framework.
 - [x] Leitura inicial de dimensões, MIME e tamanho de imagem em I/O.
 - [x] Leitura do EXIF para identificar rotação e espelhamento da foto.
 - [x] Prévia limitada em memória com aplicação das oito orientações EXIF.
-- [x] Adaptador Android inicial de decodificação regional com BitmapRegionDecoder para imagens com EXIF normal.
-- [ ] Suporte a todas as orientações EXIF no acesso regional; metadados completos de foto/vídeo.
+- [x] Adaptador Android de decodificação regional com BitmapRegionDecoder e transformação das oito orientações EXIF.
+- [x] Mapeamento de regiões EXIF para coordenadas raw com teste de cobertura sem sobreposição para as oito orientações.
+- [ ] Testes instrumentados da transformação visual EXIF em dispositivos Android; metadados completos de foto/vídeo.
 - [x] Escritor de bitmap para URI de destino via Storage Access Framework (JPEG/PNG/WebP); integração com seletor de destino pendente.
 - [ ] Fluxo de exportação completo na interface, sem sobrescrever o original.
 - [ ] Testes instrumentados com arquivos grandes, rotação EXIF e pouco armazenamento.
@@ -26,7 +27,7 @@
 - [x] Planejador de tiles com sobreposição, bordas e regiões de recorte.
 - [x] Orquestração sequencial genérica de tiles, com progresso, cancelamento e escrita incremental por adaptadores.
 - [x] Testes unitários do pipeline para sequência, dimensões, progresso e limpeza após falha.
-- [ ] Adaptadores reais de inferência do modelo, crop e escrita/recomposição em arquivo (decodificador Android inicial implementado; EXIF não-normal ainda bloqueado explicitamente).
+- [ ] Adaptadores reais de inferência do modelo, crop e escrita/recomposição em arquivo (decodificador regional Android e mapeamento EXIF implementados; inferência, crop e escrita incremental ainda pendentes).
 - [ ] Exportação da imagem processada via Storage Access Framework.
 - [ ] Medir qualidade, velocidade, RAM e temperatura.
 
