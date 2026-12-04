@@ -15,6 +15,7 @@ import com.thsantz.aiupscalestudio.ai.PhotoModelCatalog
 import com.thsantz.aiupscalestudio.ai.PhotoModelInstaller
 import com.thsantz.aiupscalestudio.media.PhotoProcessingArtifact
 import com.thsantz.aiupscalestudio.media.PhotoTileProcessor
+import com.thsantz.aiupscalestudio.diagnostics.AppOperationLog
 import java.io.File
 import kotlinx.coroutines.CancellationException
 
@@ -39,6 +40,7 @@ class PhotoUpscaleWorker(
             return Result.failure(workDataOf(KEY_ERROR to "Escala inválida."))
         }
 
+        AppOperationLog.record(applicationContext, "Trabalho de upscale iniciado", "workId=$id attempt=$runAttemptCount scale=$scale inputAuthority=${input.authority ?: "unknown"} outputAuthority=${output.authority ?: "unknown"}")
         createNotificationChannel()
         setForeground(createForegroundInfo(0, "Preparando processamento…"))
         setProgress(workDataOf(KEY_PERCENT to 0, KEY_STATUS to "Preparando"))
@@ -59,6 +61,7 @@ class PhotoUpscaleWorker(
             }
 
             val modelDirectory = File(applicationContext.filesDir, "ai_models")
+            AppOperationLog.record(applicationContext, "Carregando modelo ONNX", "model=${asset.descriptor.id}")
             session = PhotoModelInstaller.installAndOpen(
                 asset = asset,
                 privateModelsDirectory = modelDirectory,
@@ -72,6 +75,9 @@ class PhotoUpscaleWorker(
                 }
             )
 
+            AppOperationLog.record(applicationContext, "Modelo ONNX pronto", "backend=${session?.requestedBackend} fallback=${session?.fallbackReason ?: "none"} threads=${session?.intraOpThreads}")
+            AppOperationLog.record(applicationContext, "Iniciando pipeline de tiles", "tileEdge=${asset.recommendedTileEdge} overlap=${asset.tileOverlap}")
+            var lastLoggedPercent = -10
             val processor = PhotoTileProcessor(
                 contentResolver = applicationContext.contentResolver,
                 cacheDirectory = File(applicationContext.cacheDir, "photo_tiles")
@@ -84,6 +90,10 @@ class PhotoUpscaleWorker(
                 inference = OnnxBitmapTileInference(session, asset.tensorSpec),
                 onProgress = { progress ->
                     val percent = progress.percent.coerceIn(0, 100)
+                    if (percent >= lastLoggedPercent + 10 || percent == 100) {
+                        lastLoggedPercent = percent
+                        AppOperationLog.record(applicationContext, "Progresso do upscale", "percent=$percent tiles=${progress.completedTiles}/${progress.totalTiles}")
+                    }
                     setProgressAsync(workDataOf(
                         KEY_PERCENT to percent,
                         KEY_STATUS to "Processando imagem",
@@ -94,6 +104,7 @@ class PhotoUpscaleWorker(
                 }
             )
 
+            AppOperationLog.record(applicationContext, "Upscale concluído; iniciando exportação PNG", "${artifact!!.width}x${artifact!!.height}")
             setProgress(workDataOf(
                 KEY_PERCENT to 100,
                 KEY_STATUS to "Salvando PNG"
@@ -101,6 +112,7 @@ class PhotoUpscaleWorker(
             setForeground(createForegroundInfo(100, "Salvando imagem PNG…"))
             processor.exportPng(artifact!!, output).getOrThrow()
             exportCompleted = true
+            AppOperationLog.record(applicationContext, "Exportação PNG concluída", "output=${artifact!!.width}x${artifact!!.height} uriAuthority=${output.authority ?: "unknown"}")
 
             setProgress(workDataOf(
                 KEY_PERCENT to 100,
@@ -114,15 +126,19 @@ class PhotoUpscaleWorker(
                 KEY_OUTPUT_HEIGHT to artifact!!.height
             ))
         } catch (cancelled: CancellationException) {
+            AppOperationLog.record(applicationContext, "Trabalho cancelado", "workId=$id", cancelled)
             throw cancelled
         } catch (error: Exception) {
+            AppOperationLog.record(applicationContext, "Falha no trabalho de upscale", "workId=$id", error)
             Result.failure(workDataOf(KEY_ERROR to (error.message ?: "Falha no processamento da foto.")))
         } finally {
             runCatching { session?.close() }
             artifact?.close()
             if (!exportCompleted) {
-                runCatching { applicationContext.contentResolver.delete(output, null, null) }
+                val deleted = runCatching { applicationContext.contentResolver.delete(output, null, null) }.getOrDefault(0)
+                AppOperationLog.record(applicationContext, "Limpeza do destino após falha/cancelamento", "deletedRows=$deleted")
             }
+            AppOperationLog.record(applicationContext, "Finalização do worker", "workId=$id exportCompleted=$exportCompleted")
         }
     }
 
