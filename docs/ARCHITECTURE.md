@@ -21,7 +21,7 @@
 Os módulos serão extraídos gradualmente quando as interfaces e dependências estiverem estáveis.
 
 ## Seleção de backend
-Avaliar ONNX Runtime, NCNN, Vulkan e NNAPI por modelo e dispositivo. A escolha deve considerar qualidade numérica, latência, consumo de RAM, estabilidade térmica, tamanho do modelo e compatibilidade dos operadores. CPU permanece como fallback.
+O primeiro runtime implementado é ONNX Runtime Android. O modo automático solicita XNNPACK; o modo CPU usa o provider padrão; o modo GPU preferido solicita NNAPI a partir do Android 8.1/API 27. A sessão mantém CPU como fallback. XNNPACK é otimização de CPU, não GPU. NNAPI é uma interface para aceleradores e pode particionar o grafo entre dispositivos; não se presume que toda a inferência rode na GPU/NPU. Avaliar ONNX Runtime, NCNN e Vulkan por modelo e dispositivo. A escolha deve considerar qualidade numérica, latência, consumo de RAM, estabilidade térmica, tamanho do modelo e compatibilidade dos operadores.
 
 ## Pipeline de imagem
 1. Decodificar a imagem e preservar orientação/metadados relevantes.
