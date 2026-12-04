@@ -39,6 +39,19 @@ References:
 - Real-ESRGAN upstream repository and license: https://github.com/xinntao/Real-ESRGAN
 - Real-ESRGAN x4plus model card and weight details: https://huggingface.co/amd/realesrgan-x4plus
 
+## First downloadable photo model
+
+The catalog now includes Real-ESRGAN x4plus FP32 ONNX from the verified `thisismert/real-esrgan-onnx` export.
+
+- Download: `https://huggingface.co/thisismert/real-esrgan-onnx/resolve/main/onnx/RealESRGAN_x4plus.onnx`
+- SHA-256: `bf63beab74f7be18123d07f47e686367ff44d4b937fb0555d561fce10f1c468d`
+- Approximate download size: 67.1 MB
+- Tensor contract: `input` and `output`, float32 NCHW, RGB, input 0..1, output approximately 0..1, dynamic spatial dimensions, 4x scale
+- Recommended initial tile: 128 pixels with 16-pixel overlap; this is a conservative starting point, not a measured optimum
+- License: BSD-3-Clause; notice included at `licenses/REAL_ESRGAN_BSD_3_CLAUSE.txt`
+
+The download service requires HTTPS, follows only HTTPS redirects, enforces a maximum file size, downloads to a unique temporary file, verifies SHA-256, and only then atomically activates the model. The UI exposes an explicit download action and checks for at least 140 MB free before starting.
+
 ## Not yet claimed complete
 
 - No model weights are bundled or downloaded by this change.
