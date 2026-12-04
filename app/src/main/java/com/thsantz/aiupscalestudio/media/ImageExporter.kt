@@ -9,7 +9,7 @@ import kotlinx.coroutines.withContext
 enum class ImageOutputFormat(val compressFormat: Bitmap.CompressFormat, val mimeType: String, val extension: String) {
     JPEG(Bitmap.CompressFormat.JPEG, "image/jpeg", "jpg"),
     PNG(Bitmap.CompressFormat.PNG, "image/png", "png"),
-    WEBP_LOSSLESS(Bitmap.CompressFormat.WEBP_LOSSLESS, "image/webp", "webp")
+    WEBP(Bitmap.CompressFormat.WEBP, "image/webp", "webp")
 }
 
 object ImageExporter {
