@@ -44,6 +44,7 @@ import com.thsantz.aiupscalestudio.ai.OnnxBitmapTileInference
 import com.thsantz.aiupscalestudio.ai.PhotoModelInstaller
 import com.thsantz.aiupscalestudio.media.PhotoTileProcessor
 import com.thsantz.aiupscalestudio.media.TileProgress
+import com.thsantz.aiupscalestudio.media.RgbaPreviewDecoder
 import com.thsantz.aiupscalestudio.ai.OnnxModelDownloader
 import com.thsantz.aiupscalestudio.ai.PhotoModelCatalog
 import com.thsantz.aiupscalestudio.device.DeviceProfileInspector
@@ -93,6 +94,7 @@ private fun StudioHome() {
     var imageInspection by remember { mutableStateOf<ImageInspection?>(null) }
     var inspectionError by remember { mutableStateOf<String?>(null) }
     var previewBitmap by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
+    var processedPreviewBitmap by remember { mutableStateOf<Bitmap?>(null) }
 
     LaunchedEffect(modelDirectory) {
         modelInstalled = OnnxModelDownloader.isInstalled(modelAsset.remote, modelDirectory)
@@ -101,6 +103,13 @@ private fun StudioHome() {
 
     DisposableEffect(previewBitmap) {
         val bitmap = previewBitmap
+        onDispose {
+            bitmap?.let { if (!it.isRecycled) it.recycle() }
+        }
+    }
+
+    DisposableEffect(processedPreviewBitmap) {
+        val bitmap = processedPreviewBitmap
         onDispose {
             bitmap?.let { if (!it.isRecycled) it.recycle() }
         }
@@ -143,6 +152,7 @@ private fun StudioHome() {
         imageInspection = null
         inspectionError = null
         previewBitmap = null
+        processedPreviewBitmap = null
         selectedMedia = uri
         selectedMediaType = type
     }
@@ -163,6 +173,7 @@ private fun StudioHome() {
                 photoProcessing = true
                 photoProgress = null
                 photoStatus = "Preparando processamento por IA…"
+                processedPreviewBitmap = null
                 var artifact: com.thsantz.aiupscalestudio.media.PhotoProcessingArtifact? = null
                 try {
                     val requiredBytes = inspection.estimatedFourXOutputBytes
@@ -203,6 +214,18 @@ private fun StudioHome() {
                         photoStatus = "Gerando PNG 4x…"
                         processor.exportPng(artifact!!, destination).getOrThrow()
                         photoStatus = "Concluído: ${artifact!!.width} × ${artifact!!.height} • PNG salvo."
+                        try {
+                            processedPreviewBitmap = RgbaPreviewDecoder.decode(
+                                rgbaFile = artifact!!.rgbaFile,
+                                sourceWidth = artifact!!.width,
+                                sourceHeight = artifact!!.height,
+                                maxDimension = 1024
+                            )
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (previewError: Exception) {
+                            photoStatus = "PNG salvo; não foi possível gerar a prévia: ${previewError.message ?: "erro desconhecido"}"
+                        }
                     } finally {
                         session.close()
                     }
@@ -410,6 +433,16 @@ private fun StudioHome() {
                     }
                 }
                 Text(photoStatus, style = MaterialTheme.typography.bodySmall)
+                processedPreviewBitmap?.let { bitmap ->
+                    Text("Prévia do resultado 4x", style = MaterialTheme.typography.titleMedium)
+                    Image(
+                        bitmap = bitmap.asImageBitmap(),
+                        contentDescription = "Prévia reduzida da imagem ampliada por IA",
+                        modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp),
+                        contentScale = ContentScale.Fit
+                    )
+                    Text("A prévia é reduzida para economizar memória. O PNG salvo mantém a resolução completa.")
+                }
             }
         }
 
