@@ -172,4 +172,46 @@ class TiledImagePipelineTest {
         assertEquals(1, releaseCount)
     }
 
+    @Test
+    fun releaseFailureDoesNotHideCropFailureOrSkipOtherBuffers() = runBlocking {
+        val decoded = Any()
+        val upscaled = Any()
+        var decodedReleased = false
+        try {
+            TiledImagePipeline.process(
+                imageWidth = 80,
+                imageHeight = 80,
+                scale = 2,
+                tileEdge = 256,
+                overlap = 16,
+                source = object : TileImageSource<Any> {
+                    override suspend fun read(rect: ImageRect) = decoded
+                },
+                inference = object : TileInference<Any> {
+                    override suspend fun upscale(tile: Any, scale: Int) = upscaled
+                },
+                cropper = object : TileCropper<Any> {
+                    override fun crop(tile: Any, left: Int, top: Int, right: Int, bottom: Int): Any {
+                        error("crop failed")
+                    }
+                },
+                sink = object : TileImageSink<Any> {
+                    override suspend fun begin(width: Int, height: Int) = Unit
+                    override suspend fun writeCore(tile: Any, outputLeft: Int, outputTop: Int) = Unit
+                    override suspend fun finish() = Unit
+                    override suspend fun abort() = Unit
+                },
+                release = { value ->
+                    if (value === upscaled) error("release failed")
+                    if (value === decoded) decodedReleased = true
+                }
+            )
+        } catch (expected: IllegalStateException) {
+            assertEquals("crop failed", expected.message)
+            assertEquals(1, expected.suppressed.size)
+            assertEquals("release failed", expected.suppressed.single().message)
+        }
+        assertTrue(decodedReleased)
+    }
+
 }
