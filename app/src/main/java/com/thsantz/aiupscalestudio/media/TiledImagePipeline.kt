@@ -4,13 +4,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 
-/**
- * Minimal, memory-bounded tiled inference orchestration.
- *
- * Implementations own decoding, tensor conversion, model inference, cropping and
- * output storage. The pipeline deliberately keeps only one source tile and one
- * inferred tile alive at a time; it never allocates a full-resolution bitmap.
- */
 data class TileProgress(
     val completedTiles: Int,
     val totalTiles: Int,
@@ -18,31 +11,21 @@ data class TileProgress(
 )
 
 interface TileImageSource<T> {
-    /** Decode only the requested source rectangle. */
     suspend fun read(rect: ImageRect): T
 }
 
 interface TileInference<T> {
-    /** Return a tile enlarged by exactly [scale] in both dimensions. */
     suspend fun upscale(tile: T, scale: Int): T
 }
 
 interface TileImageSink<T> {
-    /** Prepare a destination canvas/file with the full output dimensions. */
     suspend fun begin(width: Int, height: Int)
-
-    /** Write a core-only tile at output coordinates, excluding overlap. */
     suspend fun writeCore(tile: T, outputLeft: Int, outputTop: Int)
-
-    /** Finalize the destination after every tile has been written. */
     suspend fun finish()
-
-    /** Release temporary output after failure or cancellation. */
     suspend fun abort()
 }
 
 interface TileCropper<T> {
-    /** Crop [tile] using pixel coordinates in the upscaled tile. */
     fun crop(tile: T, left: Int, top: Int, right: Int, bottom: Int): T
 }
 
@@ -62,8 +45,8 @@ data class ImageRect(
 
 object TiledImagePipeline {
     /**
-     * Runs tiles sequentially to cap peak memory. A sink must treat writeCore
-     * as an incremental write; implementations must not retain all tile pixels.
+     * Runs sequentially. [release] is called for each distinct tile object as soon
+     * as it is no longer needed, including when inference, cropping or writing fails.
      */
     suspend fun <T> process(
         imageWidth: Int,
@@ -75,14 +58,14 @@ object TiledImagePipeline {
         inference: TileInference<T>,
         cropper: TileCropper<T>,
         sink: TileImageSink<T>,
+        release: (T) -> Unit = {},
         onProgress: (TileProgress) -> Unit = {}
     ) {
         require(scale in setOf(2, 4, 8)) { "Escala deve ser 2x, 4x ou 8x." }
         val tiles = ImageTilePlanner.plan(imageWidth, imageHeight, tileEdge, overlap)
         var sinkMayNeedAbort = false
-        var completed = 0
+        var completedTiles = 0
         try {
-            // Set before begin(): a sink may allocate a temporary file and then fail.
             sinkMayNeedAbort = true
             sink.begin(
                 Math.multiplyExact(imageWidth, scale),
@@ -90,21 +73,35 @@ object TiledImagePipeline {
             )
             for (tile in tiles) {
                 currentCoroutineContext().ensureActive()
-                val decoded = source.read(
-                    ImageRect(tile.sourceLeft, tile.sourceTop, tile.sourceRight, tile.sourceBottom)
-                )
-                currentCoroutineContext().ensureActive()
-                val upscaled = inference.upscale(decoded, scale)
-                val left = Math.multiplyExact(tile.cropLeft, scale)
-                val top = Math.multiplyExact(tile.cropTop, scale)
-                val right = Math.multiplyExact(tile.width - tile.cropRight, scale)
-                val bottom = Math.multiplyExact(tile.height - tile.cropBottom, scale)
-                val core = cropper.crop(upscaled, left, top, right, bottom)
-                val outputLeft = Math.multiplyExact(tile.sourceLeft + tile.cropLeft, scale)
-                val outputTop = Math.multiplyExact(tile.sourceTop + tile.cropTop, scale)
-                sink.writeCore(core, outputLeft, outputTop)
-                completed++
-                onProgress(TileProgress(completed, tiles.size, completed * 100 / tiles.size))
+                var decoded: T? = null
+                var upscaled: T? = null
+                var core: T? = null
+                try {
+                    decoded = source.read(
+                        ImageRect(tile.sourceLeft, tile.sourceTop, tile.sourceRight, tile.sourceBottom)
+                    )
+                    currentCoroutineContext().ensureActive()
+                    upscaled = inference.upscale(decoded, scale)
+                    currentCoroutineContext().ensureActive()
+                    val left = Math.multiplyExact(tile.cropLeft, scale)
+                    val top = Math.multiplyExact(tile.cropTop, scale)
+                    val right = Math.subtractExact(
+                        upscaledDimension(tile.width, scale),
+                        Math.multiplyExact(tile.cropRight, scale)
+                    )
+                    val bottom = Math.subtractExact(
+                        upscaledDimension(tile.height, scale),
+                        Math.multiplyExact(tile.cropBottom, scale)
+                    )
+                    core = cropper.crop(upscaled, left, top, right, bottom)
+                    val outputLeft = Math.multiplyExact(tile.sourceLeft + tile.cropLeft, scale)
+                    val outputTop = Math.multiplyExact(tile.sourceTop + tile.cropTop, scale)
+                    sink.writeCore(core, outputLeft, outputTop)
+                } finally {
+                    releaseDistinct(listOf(core, upscaled, decoded), release)
+                }
+                completedTiles++
+                onProgress(TileProgress(completedTiles, tiles.size, completedTiles * 100 / tiles.size))
             }
             currentCoroutineContext().ensureActive()
             sink.finish()
@@ -118,6 +115,16 @@ object TiledImagePipeline {
             }
             if (failure is CancellationException) throw failure
             throw failure
+        }
+    }
+
+    private fun upscaledDimension(value: Int, scale: Int): Int =
+        Math.multiplyExact(value, scale)
+
+    private fun <T> releaseDistinct(items: List<T?>, release: (T) -> Unit) {
+        val released = java.util.IdentityHashMap<T, Boolean>()
+        for (item in items) {
+            if (item != null && released.put(item, true) == null) release(item)
         }
     }
 }
