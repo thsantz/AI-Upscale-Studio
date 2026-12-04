@@ -9,6 +9,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.FloatBuffer
 import kotlin.math.roundToInt
@@ -62,9 +63,9 @@ class OnnxBitmapTileInference(
             val inputPixels = IntArray(Math.multiplyExact(inputWidth, inputHeight))
             tile.getPixels(inputPixels, 0, inputWidth, 0, 0, inputWidth, inputHeight)
 
-            val tensorData = FloatBuffer.allocateDirect(
-                Math.multiplyExact(inputPixels.size, 3) * Float.SIZE_BYTES
-            ).order(ByteOrder.nativeOrder()).asFloatBuffer()
+            val tensorBytes = Math.multiplyExact(Math.multiplyExact(inputPixels.size, 3), Float.SIZE_BYTES)
+            val tensorData = ByteBuffer.allocateDirect(tensorBytes)
+                .order(ByteOrder.nativeOrder()).asFloatBuffer()
             val planeSize = inputPixels.size
             for (index in inputPixels.indices) {
                 val color = inputPixels[index]
