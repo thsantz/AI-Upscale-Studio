@@ -36,6 +36,16 @@ O catálogo remoto será versionado e separado do APK. O manifesto deverá conte
 - Permitir cancelar, retomar, remover e reverter versões.
 - Mostrar licença, tamanho e requisitos antes do download.
 
+## Primeiro modelo de foto cadastrado
+
+- ID: `realesrgan-x4plus-onnx-fp32`
+- Formato: ONNX FP32, escala 4x
+- Download aproximado: 67,1 MB
+- SHA-256 do arquivo ONNX: `bf63beab74f7be18123d07f47e686367ff44d4b937fb0555d561fce10f1c468d`
+- Entrada/saída: `input` / `output`, RGB NCHW float32, entrada dividida por 255 e saída multiplicada por 255
+- Origem: export ONNX do Real-ESRGAN x4plus, licença BSD-3-Clause
+- Aviso de licença: `licenses/REAL_ESRGAN_BSD_3_CLAUSE.txt`
+
 ## Estados de um modelo
 not_installed → downloading → verifying → installed → update_available
 
