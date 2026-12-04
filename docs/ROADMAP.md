@@ -6,7 +6,7 @@
 - [x] Diagnóstico inicial de hardware e armazenamento.
 - [x] Recomendação conservadora de perfil por memória.
 - [x] Regras iniciais para catálogo seguro de modelos.
-- [ ] Validar compilação em ambiente Android/Gradle (a execução 48 confirmou a compilação Kotlin do app, mas falhou ao compilar o teste PNG que dependia de ImageIO; teste substituído e nova validação ainda pendente).
+- [ ] Validar a revisão mais recente em Android/Gradle (a execução 63 passou com runtime e adaptador ONNX; as mudanças de downloader, catálogo e interface aguardam CI).
 
 ## Etapa 2 — Entrada e exportação de mídia
 - [x] Seletor inicial de fotos e vídeos via Storage Access Framework.
@@ -23,7 +23,7 @@
 - [x] Testes unitários do planejador de tiles.
 
 ## Etapa 3 — Photo AI
-- [ ] Comparar modelos candidatos e licenças (Real-ESRGAN x4plus documentado como candidato; conversão ONNX, avaliação de qualidade e revisão de licenças ainda pendentes).
+- [x] Selecionar Real-ESRGAN x4plus FP32 ONNX como primeiro modelo fotográfico, com SHA-256 verificado e aviso BSD-3-Clause incluído; comparar modelos leves ainda pendente.
 - [x] Integrar runtime ONNX Android com seleção CPU/XNNPACK/NNAPI, fallback para CPU e verificação SHA-256 antes de abrir o modelo.
 - [x] Planejador de tiles com sobreposição, bordas e regiões de recorte.
 - [x] Orquestração sequencial genérica de tiles, com progresso, cancelamento e escrita incremental por adaptadores.
@@ -32,7 +32,10 @@
 - [x] Encoder PNG RGBA em streaming com buffer limitado, validação de dimensões/tamanho e testes de leitura do PNG gerado.
 - [x] Adaptador Android de recorte do núcleo dos tiles e coordenador regional de foto até o arquivo RGBA temporário.
 - [x] Adaptador genérico de inferência ONNX para tiles Bitmap com tensor float32 NCHW, RGB/BGR e normalização configurável.
-- [ ] Exportar, validar e publicar o primeiro modelo real de super-resolução; JPEG/WebP em streaming ainda pendentes.
+- [x] Cadastrar o primeiro modelo real de super-resolução (Real-ESRGAN x4plus FP32 ONNX) com contrato de tensor, URL HTTPS e SHA-256 conhecido.
+- [x] Downloader HTTPS com redirecionamentos seguros, limite de tamanho, arquivo temporário exclusivo e ativação após SHA-256.
+- [x] Interface inicial do Model Hub para baixar e verificar o modelo; execução pela tela de edição ainda pendente.
+- [ ] Testar a inferência real em aparelho e comparar saída com referência; JPEG/WebP em streaming ainda pendentes.
 - [x] Ponte de exportação PNG do resultado RGBA via Storage Access Framework; integração do fluxo de ponta a ponta na interface ainda pendente.
 - [ ] Medir qualidade, velocidade, RAM e temperatura.
 
@@ -43,9 +46,9 @@
 - [ ] Processamento em segundo plano com recuperação.
 
 ## Etapa 5 — Model Hub e distribuição
-- [ ] Catálogo remoto versionado.
-- [ ] Download retomável e validação SHA-256.
-- [ ] Atualização, remoção e rollback de modelos.
+- [ ] Catálogo remoto versionado e assinado.
+- [x] Download HTTPS sob demanda e validação SHA-256 antes da ativação.
+- [ ] Download retomável, atualização, remoção e rollback de modelos.
 
 ## Critério de conclusão
 Nenhum recurso será marcado como pronto sem compilação, teste funcional e relatório de compatibilidade.
