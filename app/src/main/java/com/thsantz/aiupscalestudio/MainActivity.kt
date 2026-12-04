@@ -197,6 +197,23 @@ private fun StudioHome() {
             }
     }
 
+    var loadedOutputUri by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(workInfos) {
+        val completed = workInfos.firstOrNull { it.state == androidx.work.WorkInfo.State.SUCCEEDED }
+        val output = completed?.outputData?.getString(com.thsantz.aiupscalestudio.worker.PhotoUpscaleWorker.KEY_OUTPUT_URI)
+        if (output != null && output != loadedOutputUri) {
+            try {
+                val bitmap = withContext(Dispatchers.IO) {
+                    ImageDecoder.decodeOrientedPreview(context.contentResolver, Uri.parse(output), maxDimension = 1024).bitmap
+                }
+                processedPreviewBitmap?.let { if (!it.isRecycled) it.recycle() }
+                processedPreviewBitmap = bitmap
+                loadedOutputUri = output
+            } catch (error: Exception) {
+                photoStatus = "PNG salvo; não foi possível carregar a prévia: ${error.message ?: "erro desconhecido"}"
+            }
+        }
+    }
     val photoOutputPicker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("image/png")) { destination ->
         val inputUri = selectedMedia
         if (destination != null && inputUri != null && selectedMediaType == "Foto") {
@@ -204,6 +221,8 @@ private fun StudioHome() {
                 activePhotoWorkId = com.thsantz.aiupscalestudio.worker.PhotoUpscaleWork.enqueue(context, inputUri, destination, 4)
                 photoProcessing = true
                 photoProgress = null
+                loadedOutputUri = null
+                processedPreviewBitmap = null
                 photoStatus = "Trabalho salvo. O upscale continuará em segundo plano."
             } catch (error: Exception) {
                 photoStatus = error.message ?: "Não foi possível iniciar o trabalho."
