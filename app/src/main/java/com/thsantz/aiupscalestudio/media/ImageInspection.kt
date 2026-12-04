@@ -46,9 +46,9 @@ object ImageInspector {
             }
 
             val pixels = width.toLong() * height.toLong()
-            val decoded = pixels * 4L
-            val outputPixels = pixels * 16L
-            val outputBytes = outputPixels * 4L
+            val decoded = saturatedMultiply(pixels, 4L)
+            val outputPixels = saturatedMultiply(pixels, 16L)
+            val outputBytes = saturatedMultiply(outputPixels, 4L)
             val warnings = buildList {
                 if (decoded > 512L * 1024L * 1024L) add("Imagem muito grande: a decodificação deverá usar blocos (tiles).")
                 if (outputBytes > 1024L * 1024L * 1024L) add("Saída 4x pode exigir mais de 1 GB apenas para pixels; será necessário processamento em tiles.")
@@ -66,3 +66,6 @@ object ImageInspector {
             )
         }
 }
+
+private fun saturatedMultiply(value: Long, factor: Long): Long =
+    if (value > Long.MAX_VALUE / factor) Long.MAX_VALUE else value * factor
