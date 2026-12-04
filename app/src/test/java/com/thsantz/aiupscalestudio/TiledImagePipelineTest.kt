@@ -102,4 +102,37 @@ class TiledImagePipelineTest {
         assertTrue(aborted)
         assertTrue(!finished)
     }
+    @Test
+    fun releasesEachDistinctTileObjectAfterWriting() = runBlocking {
+        val released = mutableListOf<Int>()
+        val shared = 41
+        TiledImagePipeline.process(
+            imageWidth = 100,
+            imageHeight = 100,
+            scale = 2,
+            tileEdge = 256,
+            overlap = 16,
+            source = object : TileImageSource<Int> {
+                override suspend fun read(rect: ImageRect) = shared
+            },
+            inference = object : TileInference<Int> {
+                override suspend fun upscale(tile: Int, scale: Int) = tile
+            },
+            cropper = object : TileCropper<Int> {
+                override fun crop(tile: Int, left: Int, top: Int, right: Int, bottom: Int) = tile
+            },
+            sink = object : TileImageSink<Int> {
+                override suspend fun begin(width: Int, height: Int) = Unit
+                override suspend fun writeCore(tile: Int, outputLeft: Int, outputTop: Int) = Unit
+                override suspend fun finish() = Unit
+                override suspend fun abort() = Unit
+            },
+            release = { released += it }
+        )
+        // The source, inference and cropper all return the same boxed object;
+        // identity-based cleanup must release it exactly once.
+        assertEquals(1, released.size)
+        assertEquals(shared, released.single())
+    }
+
 }
