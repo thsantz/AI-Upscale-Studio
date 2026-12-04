@@ -6,44 +6,48 @@
 - [x] Diagnóstico inicial de hardware e armazenamento.
 - [x] Recomendação conservadora de perfil por memória.
 - [x] Regras iniciais para catálogo seguro de modelos.
-- [ ] Validar a revisão mais recente em Android/Gradle (a execução 63 passou com runtime e adaptador ONNX; as mudanças de downloader, catálogo e interface aguardam CI).
+- [x] Base Android/Gradle, runtime ONNX e adaptador de inferência compilados em CI (execução 96); validar novamente após as mudanças mais recentes.
 
 ## Etapa 2 — Entrada e exportação de mídia
-- [x] Seletor inicial de fotos e vídeos via Storage Access Framework.
-- [x] Leitura inicial de dimensões, MIME e tamanho de imagem em I/O.
-- [x] Leitura do EXIF para identificar rotação e espelhamento da foto.
-- [x] Prévia limitada em memória com aplicação das oito orientações EXIF.
-- [x] Adaptador Android de decodificação regional com BitmapRegionDecoder e transformação das oito orientações EXIF.
-- [x] Mapeamento de regiões EXIF para coordenadas raw com teste de cobertura sem sobreposição para as oito orientações.
-- [ ] Testes instrumentados da transformação visual EXIF em dispositivos Android; metadados completos de foto/vídeo.
-- [x] Escritor de bitmap para URI de destino via Storage Access Framework (JPEG/PNG/WebP); integração com seletor de destino pendente.
-- [x] Exportador PNG em streaming do arquivo RGBA para URI SAF, sem bitmap de saída completo em RAM.
-- [ ] Fluxo de exportação PNG via SAF sem sobrescrever o original (pipeline conectado; aguardando CI da revisão atual e teste funcional em aparelho).
-- [ ] Testes instrumentados com arquivos grandes, rotação EXIF e pouco armazenamento.
-- [x] Testes unitários do planejador de tiles.
+- [x] Seletor de fotos e vídeos via Storage Access Framework.
+- [x] Leitura de dimensões, MIME e tamanho de imagem em I/O.
+- [x] Leitura EXIF para identificar rotação e espelhamento.
+- [x] Prévia limitada com aplicação das oito orientações EXIF.
+- [x] Decodificação regional Android com BitmapRegionDecoder e transformação das oito orientações EXIF.
+- [x] Mapeamento EXIF de regiões para coordenadas raw, com testes de cobertura.
+- [ ] Testes instrumentados da transformação visual EXIF em aparelhos Android.
+- [x] Escritor de bitmap para URI SAF em JPEG/PNG/WebP.
+- [x] Exportador PNG em streaming do arquivo RGBA para URI SAF, sem bitmap final completo em RAM.
+- [ ] Teste funcional de exportação PNG em aparelhos, com arquivos grandes, EXIF e pouco armazenamento.
+- [x] Planejador de tiles com testes unitários.
 
 ## Etapa 3 — Photo AI
-- [x] Selecionar Real-ESRGAN x4plus FP32 ONNX como primeiro modelo fotográfico, com SHA-256 verificado e aviso BSD-3-Clause incluído; comparar modelos leves ainda pendente.
-- [x] Integrar runtime ONNX Android com seleção CPU/XNNPACK/NNAPI, fallback para CPU e verificação SHA-256 antes de abrir o modelo.
-- [x] Planejador de tiles com sobreposição, bordas e regiões de recorte.
-- [x] Orquestração sequencial genérica de tiles, com progresso, cancelamento e escrita incremental por adaptadores.
-- [x] Testes unitários do pipeline para sequência, dimensões, progresso, limpeza após falha e liberação de buffers.
-- [x] Sink temporário RGBA8888 em disco, com escrita por linha dos tiles e sem bitmap de saída completo em RAM.
-- [x] Encoder PNG RGBA em streaming com buffer limitado, validação de dimensões/tamanho e testes de leitura do PNG gerado.
-- [x] Adaptador Android de recorte do núcleo dos tiles e coordenador regional de foto até o arquivo RGBA temporário.
-- [x] Adaptador genérico de inferência ONNX para tiles Bitmap com tensor float32 NCHW, RGB/BGR e normalização configurável.
-- [x] Cadastrar o primeiro modelo real de super-resolução (Real-ESRGAN x4plus FP32 ONNX) com contrato de tensor, URL HTTPS e SHA-256 conhecido.
-- [x] Downloader HTTPS com redirecionamentos seguros, limite de tamanho, arquivo temporário exclusivo e ativação após SHA-256.
-- [x] Interface inicial do Model Hub para baixar e verificar o modelo; execução pela tela de edição ainda pendente.
-- [ ] Testar a inferência real em aparelho e comparar saída com referência; JPEG/WebP em streaming ainda pendentes.
-- [x] Ponte de exportação PNG do resultado RGBA via Storage Access Framework; integração do fluxo de ponta a ponta na interface ainda pendente.
-- [ ] Medir qualidade, velocidade, RAM e temperatura em aparelhos reais.
+- [x] Selecionar Real-ESRGAN x4plus FP32 ONNX como primeiro modelo fotográfico, com revisão do modelo, contrato de tensor, licença BSD-3-Clause e SHA-256 publicado.
+- [x] Runtime ONNX Android com CPU/XNNPACK/NNAPI, fallback para CPU e verificação SHA-256 antes de abrir o modelo.
+- [x] Pipeline sequencial em tiles com progresso, cancelamento e liberação de buffers.
+- [x] Sink temporário RGBA8888 em disco, com escrita por linha.
+- [x] Encoder PNG RGBA em streaming.
+- [x] Decodificador regional Android, cropper e coordenador de foto.
+- [x] Adaptador ONNX para Bitmap, float32 NCHW RGB/BGR e normalização configurável.
+- [x] Downloader HTTPS com tamanho máximo, arquivo temporário exclusivo e ativação após SHA-256.
+- [x] AI Model Hub inicial para baixar e verificar o modelo.
+- [x] Teste de fumaça de inferência ONNX 4x na interface.
+- [x] Fluxo de upscale fotográfico 4x conectado à exportação PNG via SAF.
+- [x] Análise e prévia de imagem executadas fora da thread principal.
+- [x] Cancelamento do processamento de foto na interface.
+- [x] Proteções iniciais de RAM e armazenamento antes de processar.
+- [ ] Validar a revisão mais recente em CI após os últimos commits.
+- [ ] Executar upscale real em Redmi Pad Pro e Galaxy S23 e inspecionar o PNG resultante.
+- [ ] Medir qualidade, velocidade, RAM, temperatura e artefatos nas bordas dos tiles.
+- [ ] Comparar um modelo mais leve para aparelhos com menos memória.
+- [ ] Exportação JPEG/WebP em streaming.
 
 ## Etapa 4 — Video AI
 - [ ] Inspeção de contêiner, codecs, FPS e entrelaçamento.
 - [ ] Pipeline de quadros com timestamps.
 - [ ] Áudio separado e sincronismo validado.
 - [ ] Processamento em segundo plano com recuperação.
+- [ ] Super-resolução e restauração temporal de vídeo.
 
 ## Etapa 5 — Model Hub e distribuição
 - [ ] Catálogo remoto versionado e assinado.
@@ -51,4 +55,4 @@
 - [ ] Download retomável, atualização, remoção e rollback de modelos.
 
 ## Critério de conclusão
-Nenhum recurso será marcado como pronto sem compilação, teste funcional e relatório de compatibilidade.
+Nenhum recurso será considerado pronto para lançamento sem compilação, teste funcional e relatório de compatibilidade em aparelhos reais.
