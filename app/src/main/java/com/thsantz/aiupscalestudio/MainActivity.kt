@@ -53,6 +53,7 @@ import com.thsantz.aiupscalestudio.media.ImageInspector
 import com.thsantz.aiupscalestudio.media.ImageDecoder
 import java.io.File
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
@@ -84,6 +85,7 @@ private fun StudioHome() {
     var modelProgress by remember { mutableStateOf<ModelDownloadProgress?>(null) }
     var modelStatus by remember { mutableStateOf("Verificando modelo…") }
     var photoProcessing by remember { mutableStateOf(false) }
+    var photoJob by remember { mutableStateOf<Job?>(null) }
     var photoProgress by remember { mutableStateOf<TileProgress?>(null) }
     var photoStatus by remember { mutableStateOf("Selecione uma foto e instale o modelo para começar.") }
     var selectedMedia by remember { mutableStateOf<Uri?>(null) }
@@ -154,7 +156,7 @@ private fun StudioHome() {
         val inputUri = selectedMedia
         val inspection = imageInspection
         if (destination != null && inputUri != null && inspection != null && selectedMediaType == "Foto") {
-            coroutineScope.launch {
+            photoJob = coroutineScope.launch {
                 photoProcessing = true
                 photoProgress = null
                 photoStatus = "Preparando processamento por IA…"
@@ -206,6 +208,7 @@ private fun StudioHome() {
                 } finally {
                     artifact?.close()
                     photoProcessing = false
+                    photoJob = null
                 }
             }
         }
@@ -364,9 +367,17 @@ private fun StudioHome() {
                         !modelValidating && !photoProcessing,
                     onClick = { photoOutputPicker.launch("AI-Upscale-4x.png") }
                 ) {
-                    Text(if (photoProcessing) "Processando…" else "Ampliar foto 4x e salvar PNG")
+                    Text("Ampliar foto 4x e salvar PNG")
                 }
                 if (photoProcessing) {
+                    Button(
+                        onClick = {
+                            photoStatus = "Solicitando cancelamento…"
+                            photoJob?.cancel()
+                        }
+                    ) {
+                        Text("Cancelar processamento")
+                    }
                     val percent = photoProgress?.percent
                     if (percent == null) {
                         LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
