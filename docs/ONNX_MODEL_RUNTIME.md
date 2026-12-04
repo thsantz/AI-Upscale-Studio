@@ -41,10 +41,10 @@ References:
 
 ## First downloadable photo model
 
-The catalog now includes Real-ESRGAN x4plus FP32 ONNX from the verified `thisismert/real-esrgan-onnx` export.
+The catalog now includes Real-ESRGAN x4plus FP32 ONNX from the verified `othytenk/realesrgan-x4plus` export.
 
-- Download: `https://huggingface.co/thisismert/real-esrgan-onnx/resolve/main/onnx/RealESRGAN_x4plus.onnx`
-- SHA-256: `bf63beab74f7be18123d07f47e686367ff44d4b937fb0555d561fce10f1c468d`
+- Download: `https://huggingface.co/othytenk/realesrgan-x4plus/resolve/b20f332/realesrgan_x4plus.onnx`
+- SHA-256: `ec90f9f71386729be0d7ffb324ac4c61a55f3539c8e7ff42ab57984952005ce9`
 - Approximate download size: 67.1 MB
 - Tensor contract: `input` and `output`, float32 NCHW, RGB, input 0..1, output approximately 0..1, dynamic spatial dimensions, 4x scale
 - Recommended initial tile: 128 pixels with 16-pixel overlap; this is a conservative starting point, not a measured optimum
