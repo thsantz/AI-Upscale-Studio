@@ -10,6 +10,26 @@ enum class ImageOutputFormat(val compressFormat: Bitmap.CompressFormat, val mime
     JPEG(Bitmap.CompressFormat.JPEG, "image/jpeg", "jpg"),
     PNG(Bitmap.CompressFormat.PNG, "image/png", "png"),
     WEBP(Bitmap.CompressFormat.WEBP, "image/webp", "webp")
+    /**
+     * Streams a disk-backed RGBA8888 image to a PNG URI without allocating a full output bitmap.
+     * The temporary RGBA file remains owned by the caller and is not deleted here.
+     */
+    suspend fun writeRgbaPng(
+        resolver: ContentResolver,
+        rgbaFile: java.io.File,
+        width: Int,
+        height: Int,
+        destination: Uri
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        runCatching {
+            val output = resolver.openOutputStream(destination, "w")
+                ?: throw IllegalStateException("Não foi possível abrir o destino para gravação.")
+            output.use { stream ->
+                PngRgbaStreamEncoder.encode(rgbaFile, width, height, stream)
+            }
+        }
+    }
+
 }
 
 object ImageExporter {
