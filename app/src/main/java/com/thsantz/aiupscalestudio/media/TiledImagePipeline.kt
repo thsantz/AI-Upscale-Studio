@@ -76,6 +76,7 @@ object TiledImagePipeline {
                 var decoded: T? = null
                 var upscaled: T? = null
                 var core: T? = null
+                var tileFailure: Throwable? = null
                 try {
                     decoded = source.read(
                         ImageRect(tile.sourceLeft, tile.sourceTop, tile.sourceRight, tile.sourceBottom)
@@ -97,8 +98,20 @@ object TiledImagePipeline {
                     val outputLeft = Math.multiplyExact(tile.sourceLeft + tile.cropLeft, scale)
                     val outputTop = Math.multiplyExact(tile.sourceTop + tile.cropTop, scale)
                     sink.writeCore(core, outputLeft, outputTop)
+                } catch (failure: Throwable) {
+                    tileFailure = failure
+                    throw failure
                 } finally {
-                    releaseDistinct(listOf(core, upscaled, decoded), release)
+                    try {
+                        releaseDistinct(listOf(core, upscaled, decoded), release)
+                    } catch (releaseFailure: Throwable) {
+                        val originalFailure = tileFailure
+                        if (originalFailure != null) {
+                            originalFailure.addSuppressed(releaseFailure)
+                        } else {
+                            throw releaseFailure
+                        }
+                    }
                 }
                 completedTiles++
                 onProgress(TileProgress(completedTiles, tiles.size, completedTiles * 100 / tiles.size))
@@ -123,8 +136,17 @@ object TiledImagePipeline {
 
     private fun <T> releaseDistinct(items: List<T?>, release: (T) -> Unit) {
         val released = java.util.IdentityHashMap<T, Boolean>()
+        var firstFailure: Throwable? = null
         for (item in items) {
-            if (item != null && released.put(item, true) == null) release(item)
+            if (item != null && released.put(item, true) == null) {
+                try {
+                    release(item)
+                } catch (failure: Throwable) {
+                    val first = firstFailure
+                    if (first == null) firstFailure = failure else first.addSuppressed(failure)
+                }
+            }
         }
+        firstFailure?.let { throw it }
     }
 }
