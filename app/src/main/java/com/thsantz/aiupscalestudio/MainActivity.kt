@@ -175,6 +175,7 @@ private fun StudioHome() {
                 photoStatus = "Preparando processamento por IA…"
                 processedPreviewBitmap = null
                 var artifact: com.thsantz.aiupscalestudio.media.PhotoProcessingArtifact? = null
+                var exportCompleted = false
                 try {
                     val requiredBytes = inspection.estimatedFourXOutputBytes
                     require(device.totalRamBytes >= modelAsset.minimumRecommendedRamBytes) {
@@ -213,6 +214,7 @@ private fun StudioHome() {
                         )
                         photoStatus = "Gerando PNG 4x…"
                         processor.exportPng(artifact!!, destination).getOrThrow()
+                        exportCompleted = true
                         photoStatus = "Concluído: ${artifact!!.width} × ${artifact!!.height} • PNG salvo."
                         try {
                             processedPreviewBitmap = RgbaPreviewDecoder.decode(
@@ -235,6 +237,9 @@ private fun StudioHome() {
                 } catch (error: Exception) {
                     photoStatus = error.message ?: "Falha no processamento da foto."
                 } finally {
+                    if (!exportCompleted) {
+                        runCatching { context.contentResolver.delete(destination, null, null) }
+                    }
                     artifact?.close()
                     photoProcessing = false
                     photoJob = null
