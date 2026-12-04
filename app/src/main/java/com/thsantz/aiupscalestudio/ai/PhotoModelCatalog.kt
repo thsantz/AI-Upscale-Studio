@@ -23,7 +23,7 @@ object PhotoModelCatalog {
         descriptor = ModelDescriptor(
             id = "realesrgan-x4plus-onnx-fp32",
             displayName = "Real-ESRGAN x4plus",
-            version = "onnx-238b42e",
+            version = "onnx-b20f332",
             mediaKinds = setOf(MediaKind.PHOTO),
             scaleFactors = setOf(4),
             downloadSizeBytes = 67_100_000L,
@@ -32,9 +32,9 @@ object PhotoModelCatalog {
         ),
         remote = RemoteOnnxModel(
             id = "realesrgan-x4plus-onnx-fp32",
-            downloadUrl = "https://huggingface.co/thisismert/real-esrgan-onnx/resolve/main/onnx/RealESRGAN_x4plus.onnx",
+            downloadUrl = "https://huggingface.co/othytenk/realesrgan-x4plus/resolve/b20f332/realesrgan_x4plus.onnx",
             fileName = "realesrgan-x4plus-fp32.onnx",
-            expectedSha256 = "bf63beab74f7be18123d07f47e686367ff44d4b937fb0555d561fce10f1c468d",
+            expectedSha256 = "ec90f9f71386729be0d7ffb324ac4c61a55f3539c8e7ff42ab57984952005ce9",
             maximumDownloadBytes = 90L * 1024L * 1024L
         ),
         tensorSpec = OnnxImageModelSpec(
