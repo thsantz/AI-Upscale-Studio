@@ -27,6 +27,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.runtime.LaunchedEffect
@@ -52,6 +53,8 @@ import com.thsantz.aiupscalestudio.media.ImageInspector
 import com.thsantz.aiupscalestudio.media.ImageDecoder
 import java.io.File
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
@@ -94,18 +97,36 @@ private fun StudioHome() {
         modelStatus = if (modelInstalled) "Modelo baixado; SHA-256 conferido" else "Modelo ainda não instalado"
     }
 
+    DisposableEffect(previewBitmap) {
+        val bitmap = previewBitmap
+        onDispose {
+            bitmap?.let { if (!it.isRecycled) it.recycle() }
+        }
+    }
+
     LaunchedEffect(selectedMedia, selectedMediaType) {
         imageInspection = null
         inspectionError = null
-        previewBitmap?.let { if (!it.isRecycled) it.recycle() }
         previewBitmap = null
         val uri = selectedMedia
         if (uri != null && selectedMediaType == "Foto") {
+            var decodedPreview: Bitmap? = null
             try {
-                imageInspection = ImageInspector.inspect(context.contentResolver, uri)
-                previewBitmap = ImageDecoder.decodeOrientedPreview(context.contentResolver, uri).bitmap
+                val result = withContext(Dispatchers.IO) {
+                    val inspection = ImageInspector.inspect(context.contentResolver, uri)
+                    val preview = ImageDecoder.decodeOrientedPreview(context.contentResolver, uri).bitmap
+                    inspection to preview
+                }
+                imageInspection = result.first
+                decodedPreview = result.second
+                previewBitmap = decodedPreview
+                decodedPreview = null
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (error: Exception) {
                 inspectionError = error.message ?: "Falha ao analisar a imagem."
+            } finally {
+                decodedPreview?.let { if (!it.isRecycled) it.recycle() }
             }
         }
     }
@@ -200,12 +221,12 @@ private fun StudioHome() {
         Card {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("Começar", style = MaterialTheme.typography.titleLarge)
-                Button(onClick = { photoPicker.launch(arrayOf("image/*")) }) { Text("Selecionar foto") }
-                Button(onClick = { videoPicker.launch(arrayOf("video/*")) }) { Text("Selecionar vídeo") }
+                Button(enabled = !photoProcessing && !modelDownloading && !modelValidating, onClick = { photoPicker.launch(arrayOf("image/*")) }) { Text("Selecionar foto") }
+                Button(enabled = !photoProcessing && !modelDownloading && !modelValidating, onClick = { videoPicker.launch(arrayOf("video/*")) }) { Text("Selecionar vídeo") }
                 if (selectedMedia != null) {
                     Text("Arquivo selecionado: $selectedMediaType")
                     Text(selectedMedia.toString(), style = MaterialTheme.typography.bodySmall)
-                    Text(if (selectedMediaType == "Foto") "Foto selecionada. Instale o modelo Real-ESRGAN para habilitar o processamento 4x." else "Vídeo selecionado. O motor de processamento de vídeo ainda está em desenvolvimento.", style = MaterialTheme.typography.bodySmall)
+                    Text(if (selectedMediaType == "Foto") "Foto selecionada. Instale o Real-ESRGAN para processar em 4x." else "Vídeo selecionado. O motor de vídeo ainda está em desenvolvimento.", style = MaterialTheme.typography.bodySmall)
                     if (selectedMediaType == "Foto") {
                         when {
                             imageInspection != null -> {
@@ -383,7 +404,7 @@ private fun StudioHome() {
                 Text("A detecção de Vulkan não garante suporte de cada modelo; o backend será validado individualmente.", style = MaterialTheme.typography.bodySmall)
             }
         }
-        Text("O modelo ONNX de fotos já pode ser instalado. A execução integrada no fluxo de edição e o motor de vídeo continuam em desenvolvimento.", style = MaterialTheme.typography.bodySmall)
+        Text("O upscale fotográfico 4x usa inferência ONNX local e exporta PNG. O motor de vídeo ainda está em desenvolvimento.", style = MaterialTheme.typography.bodySmall)
     }
 }
 
