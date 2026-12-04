@@ -1,0 +1,35 @@
+# Roadmap
+
+## Etapa 1 — Fundação
+- [x] Projeto Android Kotlin + Jetpack Compose.
+- [x] Contratos independentes dos motores de IA.
+- [x] Diagnóstico inicial de hardware e armazenamento.
+- [x] Recomendação conservadora de perfil por memória.
+- [x] Regras iniciais para catálogo seguro de modelos.
+- [ ] Validar compilação em ambiente Android/Gradle.
+
+## Etapa 2 — Entrada e exportação de mídia
+- [ ] Seletor de fotos e vídeos via Storage Access Framework.
+- [ ] Leitura de metadados e orientação.
+- [ ] Exportação sem sobrescrever o original.
+- [ ] Testes com arquivos grandes e pouco armazenamento.
+
+## Etapa 3 — Photo AI
+- [ ] Comparar modelos candidatos e licenças.
+- [ ] Integrar primeiro backend de inferência.
+- [ ] Tiles com sobreposição e recomposição.
+- [ ] Medir qualidade, velocidade, RAM e temperatura.
+
+## Etapa 4 — Video AI
+- [ ] Inspeção de contêiner, codecs, FPS e entrelaçamento.
+- [ ] Pipeline de quadros com timestamps.
+- [ ] Áudio separado e sincronismo validado.
+- [ ] Processamento em segundo plano com recuperação.
+
+## Etapa 5 — Model Hub e distribuição
+- [ ] Catálogo remoto versionado.
+- [ ] Download retomável e validação SHA-256.
+- [ ] Atualização, remoção e rollback de modelos.
+
+## Critério de conclusão
+Nenhum recurso será marcado como pronto sem compilação, teste funcional e relatório de compatibilidade.
