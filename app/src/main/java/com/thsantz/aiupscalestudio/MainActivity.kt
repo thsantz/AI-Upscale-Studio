@@ -54,7 +54,6 @@ import com.thsantz.aiupscalestudio.media.ImageInspector
 import com.thsantz.aiupscalestudio.media.ImageDecoder
 import java.io.File
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
@@ -86,7 +85,6 @@ private fun StudioHome() {
     var modelProgress by remember { mutableStateOf<ModelDownloadProgress?>(null) }
     var modelStatus by remember { mutableStateOf("Verificando modelo…") }
     var photoProcessing by remember { mutableStateOf(false) }
-    var photoJob by remember { mutableStateOf<Job?>(null) }
     var photoProgress by remember { mutableStateOf<TileProgress?>(null) }
     var photoStatus by remember { mutableStateOf("Selecione uma foto e instale o modelo para começar.") }
     var selectedMedia by remember { mutableStateOf<Uri?>(null) }
@@ -163,87 +161,52 @@ private fun StudioHome() {
     val videoPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) {
         uri -> retainSelection(uri, "Vídeo")
     }
-    val photoOutputPicker = rememberLauncherForActivityResult(
-        ActivityResultContracts.CreateDocument("image/png")
-    ) { destination ->
+    var workInfos by remember { mutableStateOf<List<androidx.work.WorkInfo>>(emptyList()) }
+    var activePhotoWorkId by remember { mutableStateOf<java.util.UUID?>(null) }
+
+    LaunchedEffect(context) {
+        androidx.work.WorkManager.getInstance(context)
+            .getWorkInfosByTagFlow(com.thsantz.aiupscalestudio.worker.PhotoUpscaleWork.TAG)
+            .collect { infos ->
+                workInfos = infos
+                val active = infos.firstOrNull {
+                    it.state == androidx.work.WorkInfo.State.RUNNING ||
+                        it.state == androidx.work.WorkInfo.State.ENQUEUED ||
+                        it.state == androidx.work.WorkInfo.State.BLOCKED
+                }
+                activePhotoWorkId = active?.id
+                photoProcessing = active != null
+                val visible = active ?: infos.firstOrNull()
+                if (visible != null) {
+                    val percent = visible.progress.getInt(com.thsantz.aiupscalestudio.worker.PhotoUpscaleWorker.KEY_PERCENT, 0)
+                    val completed = visible.progress.getInt(com.thsantz.aiupscalestudio.worker.PhotoUpscaleWorker.KEY_COMPLETED_TILES, 0)
+                    val total = visible.progress.getInt(com.thsantz.aiupscalestudio.worker.PhotoUpscaleWorker.KEY_TOTAL_TILES, 0)
+                    photoProgress = if (total > 0) TileProgress(completed, total, percent) else null
+                    photoStatus = when (visible.state) {
+                        androidx.work.WorkInfo.State.SUCCEEDED -> {
+                            val width = visible.outputData.getInt(com.thsantz.aiupscalestudio.worker.PhotoUpscaleWorker.KEY_OUTPUT_WIDTH, 0)
+                            val height = visible.outputData.getInt(com.thsantz.aiupscalestudio.worker.PhotoUpscaleWorker.KEY_OUTPUT_HEIGHT, 0)
+                            if (width > 0 && height > 0) "Concluído: $width × $height • PNG salvo." else "Processamento concluído."
+                        }
+                        androidx.work.WorkInfo.State.FAILED -> visible.outputData.getString(com.thsantz.aiupscalestudio.worker.PhotoUpscaleWorker.KEY_ERROR) ?: "Falha no processamento."
+                        androidx.work.WorkInfo.State.CANCELLED -> "Processamento cancelado."
+                        androidx.work.WorkInfo.State.RUNNING -> visible.progress.getString(com.thsantz.aiupscalestudio.worker.PhotoUpscaleWorker.KEY_STATUS) ?: "Processando em segundo plano…"
+                        androidx.work.WorkInfo.State.ENQUEUED, androidx.work.WorkInfo.State.BLOCKED -> "Trabalho salvo; aguardando execução."
+                    }
+                }
+            }
+    }
+
+    val photoOutputPicker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("image/png")) { destination ->
         val inputUri = selectedMedia
-        val inspection = imageInspection
-        if (destination != null && inputUri != null && inspection != null && selectedMediaType == "Foto") {
-            photoJob = coroutineScope.launch {
+        if (destination != null && inputUri != null && selectedMediaType == "Foto") {
+            try {
+                activePhotoWorkId = com.thsantz.aiupscalestudio.worker.PhotoUpscaleWork.enqueue(context, inputUri, destination, 4)
                 photoProcessing = true
                 photoProgress = null
-                photoStatus = "Preparando processamento por IA…"
-                processedPreviewBitmap = null
-                var artifact: com.thsantz.aiupscalestudio.media.PhotoProcessingArtifact? = null
-                var exportCompleted = false
-                try {
-                    val requiredBytes = inspection.estimatedFourXOutputBytes
-                    require(device.totalRamBytes >= modelAsset.minimumRecommendedRamBytes) {
-                        "Este modelo recomenda pelo menos ${formatBytes(modelAsset.minimumRecommendedRamBytes)} de RAM total."
-                    }
-                    val memoryInfo = ActivityManager.MemoryInfo()
-                    context.getSystemService(ActivityManager::class.java)?.getMemoryInfo(memoryInfo)
-                    if (memoryInfo.availMem > 0L) {
-                        require(memoryInfo.availMem >= 1536L * 1024L * 1024L) {
-                            "Pouca RAM disponível. Libere pelo menos 1,5 GB de RAM antes de iniciar o upscale."
-                        }
-                    }
-                    val freeBytes = StatFs(context.cacheDir.absolutePath).availableBytes
-                    require(requiredBytes <= freeBytes - 64L * 1024L * 1024L) {
-                        "Espaço temporário insuficiente. A saída 4x exige aproximadamente ${formatBytes(requiredBytes)} livres no cache."
-                    }
-                    val session = PhotoModelInstaller.installAndOpen(
-                        asset = modelAsset,
-                        privateModelsDirectory = modelDirectory
-                    )
-                    try {
-                        val processor = PhotoTileProcessor(
-                            contentResolver = context.contentResolver,
-                            cacheDirectory = File(context.cacheDir, "photo_tiles")
-                        )
-                        val inference = OnnxBitmapTileInference(session, modelAsset.tensorSpec)
-                        artifact = processor.process(
-                            input = inputUri,
-                            scale = 4,
-                            tileEdge = modelAsset.recommendedTileEdge,
-                            overlap = modelAsset.tileOverlap,
-                            inference = inference,
-                            onProgress = { progress ->
-                                coroutineScope.launch { photoProgress = progress }
-                            }
-                        )
-                        photoStatus = "Gerando PNG 4x…"
-                        processor.exportPng(artifact!!, destination).getOrThrow()
-                        exportCompleted = true
-                        photoStatus = "Concluído: ${artifact!!.width} × ${artifact!!.height} • PNG salvo."
-                        try {
-                            processedPreviewBitmap = RgbaPreviewDecoder.decode(
-                                rgbaFile = artifact!!.rgbaFile,
-                                sourceWidth = artifact!!.width,
-                                sourceHeight = artifact!!.height,
-                                maxDimension = 1024
-                            )
-                        } catch (cancelled: CancellationException) {
-                            throw cancelled
-                        } catch (previewError: Exception) {
-                            photoStatus = "PNG salvo; não foi possível gerar a prévia: ${previewError.message ?: "erro desconhecido"}"
-                        }
-                    } finally {
-                        session.close()
-                    }
-                } catch (cancelled: CancellationException) {
-                    photoStatus = "Processamento cancelado."
-                    throw cancelled
-                } catch (error: Exception) {
-                    photoStatus = error.message ?: "Falha no processamento da foto."
-                } finally {
-                    if (!exportCompleted) {
-                        runCatching { context.contentResolver.delete(destination, null, null) }
-                    }
-                    artifact?.close()
-                    photoProcessing = false
-                    photoJob = null
-                }
+                photoStatus = "Trabalho salvo. O upscale continuará em segundo plano."
+            } catch (error: Exception) {
+                photoStatus = error.message ?: "Não foi possível iniciar o trabalho."
             }
         }
     }
@@ -421,7 +384,7 @@ private fun StudioHome() {
                     Button(
                         onClick = {
                             photoStatus = "Solicitando cancelamento…"
-                            photoJob?.cancel()
+                            activePhotoWorkId?.let { androidx.work.WorkManager.getInstance(context).cancelWorkById(it) }
                         }
                     ) {
                         Text("Cancelar processamento")
@@ -438,6 +401,20 @@ private fun StudioHome() {
                     }
                 }
                 Text(photoStatus, style = MaterialTheme.typography.bodySmall)
+                if (workInfos.isNotEmpty()) {
+                    Text("Histórico de trabalhos", style = MaterialTheme.typography.titleMedium)
+                    workInfos.take(5).forEach { info ->
+                        val label = when (info.state) {
+                            androidx.work.WorkInfo.State.SUCCEEDED -> "Concluído"
+                            androidx.work.WorkInfo.State.FAILED -> "Falhou"
+                            androidx.work.WorkInfo.State.CANCELLED -> "Cancelado"
+                            androidx.work.WorkInfo.State.RUNNING -> "Em andamento"
+                            androidx.work.WorkInfo.State.ENQUEUED -> "Na fila"
+                            androidx.work.WorkInfo.State.BLOCKED -> "Aguardando"
+                        }
+                        Text("$label • ${info.id.toString().take(8)}", style = MaterialTheme.typography.bodySmall)
+                    }
+                }
                 processedPreviewBitmap?.let { bitmap ->
                     Text("Prévia do resultado 4x", style = MaterialTheme.typography.titleMedium)
                     Image(
