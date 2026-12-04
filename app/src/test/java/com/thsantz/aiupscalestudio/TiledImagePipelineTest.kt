@@ -130,10 +130,46 @@ class TiledImagePipelineTest {
             },
             release = { released += it }
         )
-        // The source, inference and cropper all return the same boxed object;
+        // The source, inference and cropper all return the same object;
         // identity-based cleanup must release it exactly once.
         assertEquals(1, released.size)
         assertSame(shared, released.single())
+    }
+
+    @Test
+    fun releasesDecodedTileWhenInferenceThrows() = runBlocking {
+        val shared = Any()
+        var releaseCount = 0
+        try {
+            TiledImagePipeline.process(
+                imageWidth = 80,
+                imageHeight = 80,
+                scale = 2,
+                tileEdge = 256,
+                overlap = 16,
+                source = object : TileImageSource<Any> {
+                    override suspend fun read(rect: ImageRect) = shared
+                },
+                inference = object : TileInference<Any> {
+                    override suspend fun upscale(tile: Any, scale: Int): Any {
+                        error("model failure")
+                    }
+                },
+                cropper = object : TileCropper<Any> {
+                    override fun crop(tile: Any, left: Int, top: Int, right: Int, bottom: Int) = tile
+                },
+                sink = object : TileImageSink<Any> {
+                    override suspend fun begin(width: Int, height: Int) = Unit
+                    override suspend fun writeCore(tile: Any, outputLeft: Int, outputTop: Int) = Unit
+                    override suspend fun finish() = Unit
+                    override suspend fun abort() = Unit
+                },
+                release = { released -> if (released === shared) releaseCount++ }
+            )
+        } catch (expected: IllegalStateException) {
+            assertEquals("model failure", expected.message)
+        }
+        assertEquals(1, releaseCount)
     }
 
 }
