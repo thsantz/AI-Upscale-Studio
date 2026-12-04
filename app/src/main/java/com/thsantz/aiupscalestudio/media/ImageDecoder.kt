@@ -36,7 +36,7 @@ object ImageDecoder {
         require(bounds.outWidth > 0 && bounds.outHeight > 0) { "Imagem inválida ou formato não suportado." }
 
         var sample = 1
-        while (max(bounds.outWidth / sample, bounds.outHeight / sample) > maxDimension * 2) {
+        while (max(bounds.outWidth / sample, bounds.outHeight / sample) > maxDimension) {
             sample *= 2
         }
         val options = BitmapFactory.Options().apply {
