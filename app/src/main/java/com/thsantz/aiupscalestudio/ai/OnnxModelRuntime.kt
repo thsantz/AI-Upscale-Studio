@@ -2,6 +2,7 @@ package com.thsantz.aiupscalestudio.ai
 
 import ai.onnxruntime.OrtEnvironment
 import ai.onnxruntime.OrtSession
+import android.os.Build
 import com.thsantz.aiupscalestudio.core.AccelerationPreference
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -23,7 +24,7 @@ data class OnnxRuntimePolicy(
             val threads = availableProcessors.coerceIn(1, 4)
             val backend = when (preference) {
                 AccelerationPreference.CPU_ONLY -> OnnxExecutionBackend.CPU
-                AccelerationPreference.GPU_PREFERRED -> OnnxExecutionBackend.NNAPI
+                AccelerationPreference.GPU_PREFERRED -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) OnnxExecutionBackend.NNAPI else OnnxExecutionBackend.CPU
                 AccelerationPreference.AUTOMATIC -> OnnxExecutionBackend.XNNPACK
             }
             return OnnxRuntimePolicy(backend, threads)
@@ -109,6 +110,7 @@ object OnnxModelRuntime {
             return OnnxModelSession(
                 session = session,
                 options = options,
+                environment = environment,
                 requestedBackend = policy.preferredBackend,
                 intraOpThreads = policy.intraOpThreads
             )
@@ -136,6 +138,7 @@ object OnnxModelRuntime {
 class OnnxModelSession internal constructor(
     val session: OrtSession,
     private val options: OrtSession.SessionOptions,
+    internal val environment: OrtEnvironment,
     val requestedBackend: OnnxExecutionBackend,
     val intraOpThreads: Int
 ) : AutoCloseable {
