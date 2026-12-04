@@ -2,16 +2,20 @@ package com.thsantz.aiupscalestudio
 
 import com.thsantz.aiupscalestudio.media.PngRgbaStreamEncoder
 import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Test
+import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
+import java.io.DataInputStream
 import java.io.File
-import javax.imageio.ImageIO
+import java.util.zip.CRC32
+import java.util.zip.InflaterInputStream
 
 class PngRgbaStreamEncoderTest {
     @Test
-    fun encodesRgbaRowsIntoReadablePng() = runBlocking {
+    fun encodesValidPngChunksAndPreservesRgbaPixels() = runBlocking {
         val rgba = byteArrayOf(
             255.toByte(), 0, 0, 255.toByte(),
             0, 255.toByte(), 0, 128.toByte(),
@@ -24,13 +28,57 @@ class PngRgbaStreamEncoderTest {
             val output = ByteArrayOutputStream()
             PngRgbaStreamEncoder.encode(input, 2, 2, output)
 
-            val decoded = ImageIO.read(output.toByteArray().inputStream())
-            assertEquals(2, decoded.width)
-            assertEquals(2, decoded.height)
-            assertEquals(0xFFFF0000.toInt(), decoded.getRGB(0, 0))
-            assertEquals(0x8000FF00.toInt(), decoded.getRGB(1, 0))
-            assertEquals(0xFF0000FF.toInt(), decoded.getRGB(0, 1))
-            assertEquals(0x400C2238, decoded.getRGB(1, 1))
+            val png = DataInputStream(ByteArrayInputStream(output.toByteArray()))
+            val signature = ByteArray(8).also(png::readFully)
+            assertArrayEquals(
+                byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A),
+                signature
+            )
+
+            val compressed = ByteArrayOutputStream()
+            var sawHeader = false
+            var sawEnd = false
+            while (!sawEnd) {
+                val length = png.readInt()
+                require(length >= 0) { "Negative PNG chunk length" }
+                val type = ByteArray(4).also(png::readFully)
+                val chunk = ByteArray(length).also(png::readFully)
+                val expectedCrc = png.readInt().toLong() and 0xFFFFFFFFL
+                val crc = CRC32().apply {
+                    update(type)
+                    update(chunk)
+                }
+                assertEquals(expectedCrc, crc.value)
+                when (String(type, Charsets.US_ASCII)) {
+                    "IHDR" -> {
+                        val header = DataInputStream(ByteArrayInputStream(chunk))
+                        assertEquals(2, header.readInt())
+                        assertEquals(2, header.readInt())
+                        assertEquals(8, header.readUnsignedByte())
+                        assertEquals(6, header.readUnsignedByte())
+                        assertEquals(0, header.readUnsignedByte())
+                        assertEquals(0, header.readUnsignedByte())
+                        assertEquals(0, header.readUnsignedByte())
+                        sawHeader = true
+                    }
+                    "IDAT" -> compressed.write(chunk)
+                    "IEND" -> sawEnd = true
+                }
+            }
+            assertFalse(png.available() > 0)
+            assertEquals(true, sawHeader)
+            val decodedRows = InflaterInputStream(
+                ByteArrayInputStream(compressed.toByteArray())
+            ).use { it.readBytes() }
+            val expectedScanlines = byteArrayOf(
+                0,
+                255.toByte(), 0, 0, 255.toByte(),
+                0, 255.toByte(), 0, 128.toByte(),
+                0,
+                0, 0, 255.toByte(), 255.toByte(),
+                12, 34, 56, 64
+            )
+            assertArrayEquals(expectedScanlines, decodedRows)
         } finally {
             input.delete()
         }
