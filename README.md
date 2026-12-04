@@ -35,7 +35,7 @@ Oferecer ferramentas de alta qualidade para upscale, restauração, redução de
 A primeira trilha de foto já possui:
 - Decodificação regional com correção das oito orientações EXIF.
 - Pipeline sequencial em tiles com sobreposição, cancelamento pela interface e liberação explícita de bitmaps.
-- Escrita incremental em arquivo RGBA temporário e exportação PNG em streaming via SAF.
+- Escrita incremental em arquivo RGBA temporário, exportação PNG em streaming via SAF e prévia reduzida de até 1024 px sem carregar o resultado completo em memória.
 - Runtime ONNX Android com CPU/XNNPACK/NNAPI e fallback para CPU.
 - Adaptador ONNX float32 NCHW RGB/BGR.
 - AI Model Hub inicial com download HTTPS de revisão fixa e SHA-256 publicado no cartão do modelo.
