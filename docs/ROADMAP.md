@@ -27,11 +27,12 @@
 - [ ] Integrar primeiro backend de inferência.
 - [x] Planejador de tiles com sobreposição, bordas e regiões de recorte.
 - [x] Orquestração sequencial genérica de tiles, com progresso, cancelamento e escrita incremental por adaptadores.
-- [x] Testes unitários do pipeline para sequência, dimensões, progresso e limpeza após falha.
+- [x] Testes unitários do pipeline para sequência, dimensões, progresso, limpeza após falha e liberação de buffers.
 - [x] Sink temporário RGBA8888 em disco, com escrita por linha dos tiles e sem bitmap de saída completo em RAM.
 - [x] Encoder PNG RGBA em streaming com buffer limitado, validação de dimensões/tamanho e testes de leitura do PNG gerado.
-- [ ] Adaptadores reais de inferência do modelo e crop; JPEG/WebP em streaming ainda pendentes.
-- [ ] Exportação da imagem processada via Storage Access Framework.
+- [x] Adaptador Android de recorte do núcleo dos tiles e coordenador regional de foto até o arquivo RGBA temporário.
+- [ ] Motor real de inferência de IA; JPEG/WebP em streaming ainda pendentes.
+- [x] Ponte de exportação PNG do resultado RGBA via Storage Access Framework; integração do fluxo de ponta a ponta na interface ainda pendente.
 - [ ] Medir qualidade, velocidade, RAM e temperatura.
 
 ## Etapa 4 — Video AI
