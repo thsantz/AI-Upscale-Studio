@@ -22,7 +22,11 @@ class PhotoModelCatalogTest {
         assertEquals(1f / 255f, asset.tensorSpec.inputScale)
         assertEquals(255f, asset.tensorSpec.outputScale)
         assertTrue(asset.remote.downloadUrl.startsWith("https://"))
-        assertEquals(64, asset.remote.expectedSha256.length)
+        assertTrue(asset.remote.downloadUrl.contains("/resolve/b20f332/"))
+        assertTrue(asset.remote.expectedSha256.matches(Regex("[a-fA-F0-9]{64}")))
+        assertEquals(128, asset.recommendedTileEdge)
+        assertTrue(asset.tileOverlap in 1 until asset.recommendedTileEdge / 2)
+        assertTrue(asset.remote.maximumDownloadBytes >= asset.descriptor.downloadSizeBytes)
     }
 
     @Test
