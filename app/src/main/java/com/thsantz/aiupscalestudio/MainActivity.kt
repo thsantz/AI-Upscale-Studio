@@ -2,6 +2,9 @@ package com.thsantz.aiupscalestudio
 
 import android.app.ActivityManager
 import android.content.Intent
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.widget.Toast
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.net.Uri
@@ -40,6 +43,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.thsantz.aiupscalestudio.ai.ModelDownloadProgress
+import com.thsantz.aiupscalestudio.diagnostics.AppOperationLog
 import com.thsantz.aiupscalestudio.ai.OnnxBitmapTileInference
 import com.thsantz.aiupscalestudio.ai.PhotoModelInstaller
 import com.thsantz.aiupscalestudio.media.PhotoTileProcessor
@@ -127,12 +131,14 @@ private fun StudioHome() {
                     inspection to preview
                 }
                 imageInspection = result.first
+                AppOperationLog.record(context, "Análise da imagem concluída", "dimensions=${result.first.width}x${result.first.height} mime=${result.first.mimeType} bytes=${result.first.fileSizeBytes}")
                 decodedPreview = result.second
                 previewBitmap = decodedPreview
                 decodedPreview = null
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
+                AppOperationLog.record(context, "Falha na análise da imagem", error = error)
                 inspectionError = error.message ?: "Falha ao analisar a imagem."
             } finally {
                 decodedPreview?.let { if (!it.isRecycled) it.recycle() }
@@ -142,6 +148,7 @@ private fun StudioHome() {
 
     fun retainSelection(uri: Uri?, type: String) {
         if (uri == null) return
+        AppOperationLog.record(context, "Arquivo selecionado", "type=$type authority=${uri.authority ?: "unknown"}")
         try {
             context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
         } catch (_: SecurityException) {
@@ -218,13 +225,16 @@ private fun StudioHome() {
         val inputUri = selectedMedia
         if (destination != null && inputUri != null && selectedMediaType == "Foto") {
             try {
+                AppOperationLog.record(context, "Solicitando trabalho de upscale", "scale=4 inputAuthority=${inputUri.authority ?: "unknown"} outputAuthority=${destination.authority ?: "unknown"}")
                 activePhotoWorkId = com.thsantz.aiupscalestudio.worker.PhotoUpscaleWork.enqueue(context, inputUri, destination, 4)
+                AppOperationLog.record(context, "Trabalho de upscale enfileirado", "workId=$activePhotoWorkId")
                 photoProcessing = true
                 photoProgress = null
                 loadedOutputUri = null
                 processedPreviewBitmap = null
                 photoStatus = "Trabalho salvo. O upscale continuará em segundo plano."
             } catch (error: Exception) {
+                AppOperationLog.record(context, "Falha ao enfileirar upscale", error = error)
                 photoStatus = error.message ?: "Não foi possível iniciar o trabalho."
             }
         }
@@ -298,6 +308,7 @@ private fun StudioHome() {
                         coroutineScope.launch {
                             modelDownloading = true
                             modelProgress = null
+                            AppOperationLog.record(context, "Download do modelo iniciado", "model=${modelAsset.descriptor.id}")
                             modelStatus = "Baixando modelo…"
                             try {
                                 val availableBytes = StatFs(context.filesDir.absolutePath).availableBytes
@@ -310,9 +321,11 @@ private fun StudioHome() {
                                 modelInstalled = OnnxModelDownloader.isInstalled(modelAsset.remote, modelDirectory)
                                 check(modelInstalled) { "A verificação do modelo não foi concluída." }
                                 modelStatus = "Modelo baixado; SHA-256 conferido."
+                                AppOperationLog.record(context, "Download e SHA-256 do modelo concluídos", "model=${modelAsset.descriptor.id} installed=$modelInstalled")
                             } catch (cancelled: CancellationException) {
                                 throw cancelled
                             } catch (error: Exception) {
+                                AppOperationLog.record(context, "Falha no download/validação do modelo", error = error)
                                 modelStatus = error.message ?: "Falha ao instalar o modelo."
                             } finally {
                                 modelDownloading = false
@@ -327,6 +340,7 @@ private fun StudioHome() {
                     onClick = {
                         coroutineScope.launch {
                             modelValidating = true
+                            AppOperationLog.record(context, "Teste ONNX iniciado", "model=${modelAsset.descriptor.id}")
                             modelStatus = "Carregando o modelo e executando um teste real de 4x…"
                             var session: com.thsantz.aiupscalestudio.ai.OnnxModelSession? = null
                             var inputBitmap: Bitmap? = null
@@ -354,9 +368,11 @@ private fun StudioHome() {
                                 val backend = openedSession.requestedBackend.name
                                 val fallback = openedSession.fallbackReason?.let { " • fallback: $it" } ?: ""
                                 modelStatus = "Teste de IA concluído: 16×16 → 64×64 • backend $backend$fallback"
+                                AppOperationLog.record(context, "Teste ONNX aprovado", "input=16x16 output=${resultBitmap.width}x${resultBitmap.height} backend=$backend fallback=${openedSession.fallbackReason ?: "none"}")
                             } catch (cancelled: CancellationException) {
                                 throw cancelled
                             } catch (error: Exception) {
+                                AppOperationLog.record(context, "Falha no teste ONNX", error = error)
                                 modelStatus = "Falha no teste ONNX: ${error.message ?: "erro desconhecido"}"
                             } finally {
                                 outputBitmap?.let { if (!it.isRecycled) it.recycle() }
@@ -403,6 +419,7 @@ private fun StudioHome() {
                     Button(
                         onClick = {
                             photoStatus = "Solicitando cancelamento…"
+                            AppOperationLog.record(context, "Cancelamento solicitado", "workId=$activePhotoWorkId")
                             activePhotoWorkId?.let { androidx.work.WorkManager.getInstance(context).cancelWorkById(it) }
                         }
                     ) {
@@ -451,6 +468,75 @@ private fun StudioHome() {
         StudioModuleCard("Video AI", "Melhoria por quadros, desentrelaçamento e restauração.")
         StudioModuleCard("Face Lab", "Ferramentas de recuperação facial.")
         StudioModuleCard("AI Model Hub", "Gerencie modelos baixados e atualizações.")
+
+        Card {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Relatório completo da operação", style = MaterialTheme.typography.titleLarge)
+                Text("Copia o diagnóstico do aparelho, estado do modelo, histórico dos trabalhos, progresso e erros com stack trace. O relatório não inclui o conteúdo das fotos nem o caminho privado completo dos arquivos.")
+                Button(
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = {
+                        val memoryInfo = ActivityManager.MemoryInfo()
+                        context.getSystemService(ActivityManager::class.java)?.getMemoryInfo(memoryInfo)
+                        val storage = StatFs(context.filesDir.absolutePath)
+                        val packageInfo = context.packageManager.getPackageInfo(context.packageName, 0)
+                        val report = buildString {
+                            appendLine("AI UPSCALE STUDIO — RELATÓRIO COMPLETO DA OPERAÇÃO")
+                            appendLine("Gerado em: ${java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS Z", java.util.Locale.US).format(java.util.Date())}")
+                            appendLine("Versão: ${packageInfo.versionName} (${packageInfo.longVersionCode})")
+                            appendLine("Pacote: ${context.packageName}")
+                            appendLine()
+                            appendLine("=== APARELHO / SISTEMA ===")
+                            appendLine("Fabricante: ${device.manufacturer}")
+                            appendLine("Modelo: ${device.model}")
+                            appendLine("Android: ${device.androidRelease} (API ${device.sdkInt})")
+                            appendLine("RAM total: ${formatBytes(device.totalRamBytes)}")
+                            appendLine("RAM disponível agora: ${formatBytes(memoryInfo.availMem)}")
+                            appendLine("Armazenamento livre no app: ${formatBytes(storage.availableBytes)}")
+                            appendLine("ABIs: ${device.supportedAbis.joinToString()}")
+                            appendLine("Vulkan detectado: ${device.hasVulkanFeature}")
+                            appendLine("Perfil: ${recommendation.profileName}; escala recomendada até ${recommendation.maxRecommendedScale}x; tile ${recommendation.preferredTileEdge}px")
+                            appendLine()
+                            appendLine("=== MODELO IA ===")
+                            appendLine("Modelo: ${modelAsset.descriptor.displayName}")
+                            appendLine("ID: ${modelAsset.descriptor.id}")
+                            appendLine("Instalado e SHA-256 conferido: $modelInstalled")
+                            appendLine("Status atual: $modelStatus")
+                            appendLine("Download ativo: $modelDownloading; validação ativa: $modelValidating")
+                            appendLine("Progresso download: ${modelProgress?.let { "${formatBytes(it.downloadedBytes)} / ${it.totalBytes?.let(::formatBytes) ?: "desconhecido"}" } ?: "não disponível"}")
+                            appendLine()
+                            appendLine("=== MÍDIA SELECIONADA ===")
+                            appendLine("Tipo: ${selectedMediaType ?: "nenhum"}")
+                            appendLine("URI: ${selectedMedia?.let { "content://${it.authority ?: "unknown"}/[redigido]" } ?: "nenhuma"}")
+                            appendLine("Análise: ${imageInspection?.let { "${it.width}x${it.height}; mime=${it.mimeType}; bytes=${it.fileSizeBytes}; megapixels=${it.megapixels}" } ?: inspectionError ?: "não disponível"}")
+                            appendLine()
+                            appendLine("=== OPERAÇÃO DE FOTO ===")
+                            appendLine("Em execução: $photoProcessing")
+                            appendLine("Status: $photoStatus")
+                            appendLine("Progresso: ${photoProgress?.let { "${it.percent}% (${it.completedTiles}/${it.totalTiles} tiles)" } ?: "não disponível"}")
+                            appendLine("Work ID ativo: ${activePhotoWorkId ?: "nenhum"}")
+                            appendLine()
+                            appendLine("=== HISTÓRICO WORKMANAGER ===")
+                            if (workInfos.isEmpty()) appendLine("Nenhum trabalho registrado.")
+                            workInfos.forEach { info ->
+                                appendLine("ID=${info.id}; state=${info.state}; attempt=${info.runAttemptCount}; tags=${info.tags.joinToString()}")
+                                appendLine("  progress=${info.progress.keyValueMap}")
+                                appendLine("  output=${info.outputData.keyValueMap}")
+                            }
+                            appendLine()
+                            appendLine("=== LOG PERSISTENTE DE EVENTOS / ERROS ===")
+                            appendLine(AppOperationLog.snapshot(context).ifBlank { "Nenhum evento registrado." })
+                            appendLine()
+                            appendLine("=== FIM DO RELATÓRIO ===")
+                        }
+                        val clipboard = context.getSystemService(ClipboardManager::class.java)
+                        clipboard.setPrimaryClip(ClipData.newPlainText("AI Upscale Studio — relatório", report))
+                        AppOperationLog.record(context, "Relatório completo copiado para a área de transferência", "characters=${report.length}")
+                        Toast.makeText(context, "Relatório completo copiado. Pode colar aqui na conversa.", Toast.LENGTH_LONG).show()
+                    }
+                ) { Text("Copiar relatório completo da operação") }
+            }
+        }
 
         Card {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
