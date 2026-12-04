@@ -1,6 +1,8 @@
 package com.thsantz.aiupscalestudio
 
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
 import android.os.StatFs
@@ -36,6 +38,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.thsantz.aiupscalestudio.ai.ModelDownloadProgress
+import com.thsantz.aiupscalestudio.ai.OnnxBitmapTileInference
+import com.thsantz.aiupscalestudio.ai.PhotoModelInstaller
 import com.thsantz.aiupscalestudio.ai.OnnxModelDownloader
 import com.thsantz.aiupscalestudio.ai.PhotoModelCatalog
 import com.thsantz.aiupscalestudio.device.DeviceProfileInspector
@@ -44,6 +48,7 @@ import com.thsantz.aiupscalestudio.media.ImageInspection
 import com.thsantz.aiupscalestudio.media.ImageInspector
 import com.thsantz.aiupscalestudio.media.ImageDecoder
 import java.io.File
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
@@ -69,6 +74,7 @@ private fun StudioHome() {
     val coroutineScope = rememberCoroutineScope()
     var modelInstalled by remember { mutableStateOf(false) }
     var modelDownloading by remember { mutableStateOf(false) }
+    var modelValidating by remember { mutableStateOf(false) }
     var modelProgress by remember { mutableStateOf<ModelDownloadProgress?>(null) }
     var modelStatus by remember { mutableStateOf("Verificando modelo…") }
     var selectedMedia by remember { mutableStateOf<Uri?>(null) }
@@ -79,7 +85,7 @@ private fun StudioHome() {
 
     LaunchedEffect(modelDirectory) {
         modelInstalled = OnnxModelDownloader.isInstalled(modelAsset.remote, modelDirectory)
-        modelStatus = if (modelInstalled) "Modelo instalado e verificado" else "Modelo ainda não instalado"
+        modelStatus = if (modelInstalled) "Modelo baixado; SHA-256 conferido" else "Modelo ainda não instalado"
     }
 
     LaunchedEffect(selectedMedia, selectedMediaType) {
@@ -194,7 +200,9 @@ private fun StudioHome() {
                                 }
                                 modelInstalled = OnnxModelDownloader.isInstalled(modelAsset.remote, modelDirectory)
                                 check(modelInstalled) { "A verificação do modelo não foi concluída." }
-                                modelStatus = "Modelo instalado e verificado. Pronto para a próxima etapa de processamento."
+                                modelStatus = "Modelo baixado; SHA-256 conferido."
+                            } catch (cancelled: CancellationException) {
+                                throw cancelled
                             } catch (error: Exception) {
                                 modelStatus = error.message ?: "Falha ao instalar o modelo."
                             } finally {
@@ -205,6 +213,51 @@ private fun StudioHome() {
                 ) {
                     Text(if (modelInstalled) "Modelo instalado" else if (modelDownloading) "Baixando…" else "Baixar modelo 4x")
                 }
+                Button(
+                    enabled = modelInstalled && !modelDownloading && !modelValidating,
+                    onClick = {
+                        coroutineScope.launch {
+                            modelValidating = true
+                            modelStatus = "Carregando o modelo e executando um teste real de 4x…"
+                            var session: com.thsantz.aiupscalestudio.ai.OnnxModelSession? = null
+                            var inputBitmap: Bitmap? = null
+                            var outputBitmap: Bitmap? = null
+                            try {
+                                session = PhotoModelInstaller.installAndOpen(
+                                    asset = modelAsset,
+                                    privateModelsDirectory = modelDirectory
+                                )
+                                inputBitmap = Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888)
+                                val pixels = IntArray(16 * 16) { index ->
+                                    val x = index % 16
+                                    val y = index / 16
+                                    Color.rgb(x * 16, y * 16, (x + y) * 8)
+                                }
+                                inputBitmap.setPixels(pixels, 0, 16, 0, 0, 16, 16)
+                                outputBitmap = OnnxBitmapTileInference(session, modelAsset.tensorSpec)
+                                    .upscale(inputBitmap, 4)
+                                check(outputBitmap.width == 64 && outputBitmap.height == 64) {
+                                    "O modelo retornou dimensões inesperadas."
+                                }
+                                val backend = session.requestedBackend.name
+                                val fallback = session.fallbackReason?.let { " • fallback: $it" } ?: ""
+                                modelStatus = "Teste de IA concluído: 16×16 → 64×64 • backend $backend$fallback"
+                            } catch (cancelled: CancellationException) {
+                                throw cancelled
+                            } catch (error: Exception) {
+                                modelStatus = "Falha no teste ONNX: ${error.message ?: "erro desconhecido"}"
+                            } finally {
+                                outputBitmap?.let { if (!it.isRecycled) it.recycle() }
+                                inputBitmap?.let { if (!it.isRecycled) it.recycle() }
+                                runCatching { session?.close() }
+                                modelValidating = false
+                            }
+                        }
+                    }
+                ) {
+                    Text(if (modelValidating) "Testando IA…" else "Testar IA neste aparelho")
+                }
+                if (modelValidating) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
             }
         }
 
