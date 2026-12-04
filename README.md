@@ -34,13 +34,13 @@ Oferecer ferramentas de alta qualidade para upscale, restauração, redução de
 
 A primeira trilha de foto já possui:
 - Decodificação regional com correção das oito orientações EXIF.
-- Pipeline sequencial em tiles com sobreposição, cancelamento e liberação explícita de bitmaps.
+- Pipeline sequencial em tiles com sobreposição, cancelamento pela interface e liberação explícita de bitmaps.
 - Escrita incremental em arquivo RGBA temporário e exportação PNG em streaming via SAF.
 - Runtime ONNX Android com CPU/XNNPACK/NNAPI e fallback para CPU.
 - Adaptador ONNX float32 NCHW RGB/BGR.
-- AI Model Hub inicial com download HTTPS e verificação SHA-256.
+- AI Model Hub inicial com download HTTPS de revisão fixa e SHA-256 publicado no cartão do modelo.
 - Primeiro modelo fotográfico cadastrado: Real-ESRGAN x4plus FP32 ONNX (4x, aproximadamente 67 MB, BSD-3-Clause).
-- Tela de teste de inferência 4x e fluxo inicial de processamento local de foto para PNG.
+- Tela de teste de inferência 4x e fluxo de processamento local de foto para PNG; análise/prévia fora da thread principal e pré-verificação de RAM/armazenamento.
 
 O fluxo de foto está em validação contínua no GitHub Actions e ainda precisa de testes funcionais em aparelhos reais. Vídeo, Face Lab, processamento em segundo plano e histórico ainda estão pendentes. Não presumimos aceleração GPU/NPU sem medições no dispositivo.
 
