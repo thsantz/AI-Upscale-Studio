@@ -79,12 +79,15 @@ object TiledImagePipeline {
     ) {
         require(scale in setOf(2, 4, 8)) { "Escala deve ser 2x, 4x ou 8x." }
         val tiles = ImageTilePlanner.plan(imageWidth, imageHeight, tileEdge, overlap)
-        sink.begin(
-            Math.multiplyExact(imageWidth, scale),
-            Math.multiplyExact(imageHeight, scale)
-        )
+        var sinkMayNeedAbort = false
         var completed = 0
         try {
+            // Set before begin(): a sink may allocate a temporary file and then fail.
+            sinkMayNeedAbort = true
+            sink.begin(
+                Math.multiplyExact(imageWidth, scale),
+                Math.multiplyExact(imageHeight, scale)
+            )
             for (tile in tiles) {
                 currentCoroutineContext().ensureActive()
                 val decoded = source.read(
@@ -105,11 +108,15 @@ object TiledImagePipeline {
             }
             currentCoroutineContext().ensureActive()
             sink.finish()
-        } catch (cancelled: CancellationException) {
-            sink.abort()
-            throw cancelled
         } catch (failure: Throwable) {
-            sink.abort()
+            if (sinkMayNeedAbort) {
+                try {
+                    sink.abort()
+                } catch (abortFailure: Throwable) {
+                    failure.addSuppressed(abortFailure)
+                }
+            }
+            if (failure is CancellationException) throw failure
             throw failure
         }
     }
