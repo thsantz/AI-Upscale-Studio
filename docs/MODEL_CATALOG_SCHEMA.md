@@ -41,7 +41,7 @@ O catálogo remoto será versionado e separado do APK. O manifesto deverá conte
 - ID: `realesrgan-x4plus-onnx-fp32`
 - Formato: ONNX FP32, escala 4x
 - Download aproximado: 67,1 MB
-- SHA-256 do arquivo ONNX: `bf63beab74f7be18123d07f47e686367ff44d4b937fb0555d561fce10f1c468d`
+- SHA-256 do arquivo ONNX: `ec90f9f71386729be0d7ffb324ac4c61a55f3539c8e7ff42ab57984952005ce9`
 - Entrada/saída: `input` / `output`, RGB NCHW float32, entrada dividida por 255 e saída multiplicada por 255
 - Origem: export ONNX do Real-ESRGAN x4plus, licença BSD-3-Clause
 - Aviso de licença: `licenses/REAL_ESRGAN_BSD_3_CLAUSE.txt`
