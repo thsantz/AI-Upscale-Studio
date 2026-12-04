@@ -101,6 +101,7 @@ private fun StudioHome() {
     LaunchedEffect(modelDirectory) {
         modelInstalled = OnnxModelDownloader.isInstalled(modelAsset.remote, modelDirectory)
         modelStatus = if (modelInstalled) "Modelo baixado; SHA-256 conferido" else "Modelo ainda não instalado"
+        AppOperationLog.record(context, "Verificação inicial do modelo", "installed=$modelInstalled model=${modelAsset.descriptor.id}")
     }
 
     DisposableEffect(previewBitmap) {
@@ -499,6 +500,9 @@ private fun StudioHome() {
                             appendLine("Fabricante: ${device.manufacturer}")
                             appendLine("Modelo: ${device.model}")
                             appendLine("Android: ${device.androidRelease} (API ${device.sdkInt})")
+                            appendLine("Build fingerprint: ${android.os.Build.FINGERPRINT}")
+                            appendLine("Security patch: ${android.os.Build.VERSION.SECURITY_PATCH}")
+                            appendLine("ABIs do sistema: ${android.os.Build.SUPPORTED_ABIS.joinToString()}")
                             appendLine("RAM total: ${formatBytes(device.totalRamBytes)}")
                             appendLine("RAM disponível agora: ${formatBytes(memoryInfo.availMem)}")
                             appendLine("Armazenamento livre no app: ${formatBytes(storage.availableBytes)}")
