@@ -12,15 +12,18 @@
 - [x] Seletor inicial de fotos e vídeos via Storage Access Framework.
 - [x] Leitura inicial de dimensões, MIME e tamanho de imagem em I/O.
 - [x] Leitura do EXIF para identificar rotação e espelhamento da foto.
-- [ ] Aplicar rotação/espelhamento no bitmap durante a etapa de decodificação; metadados completos de foto/vídeo.
+- [x] Prévia limitada em memória com aplicação das oito orientações EXIF.
+- [ ] Pipeline de decodificação em resolução total por tiles; metadados completos de foto/vídeo.
 - [x] Escritor de bitmap para URI de destino via Storage Access Framework (JPEG/PNG/WebP); integração com seletor de destino pendente.
 - [ ] Fluxo de exportação completo na interface, sem sobrescrever o original.
-- [ ] Testes com arquivos grandes e pouco armazenamento.
+- [ ] Testes instrumentados com arquivos grandes, rotação EXIF e pouco armazenamento.
+- [x] Testes unitários do planejador de tiles.
 
 ## Etapa 3 — Photo AI
 - [ ] Comparar modelos candidatos e licenças.
 - [ ] Integrar primeiro backend de inferência.
-- [ ] Tiles com sobreposição e recomposição.
+- [x] Planejador de tiles com sobreposição, bordas e regiões de recorte.
+- [ ] Inferência por tiles e recomposição da saída.
 - [ ] Exportação da imagem processada via Storage Access Framework.
 - [ ] Medir qualidade, velocidade, RAM e temperatura.
 
