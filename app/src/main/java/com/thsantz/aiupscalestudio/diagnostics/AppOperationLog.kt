@@ -23,24 +23,46 @@ object AppOperationLog {
             it.printStackTrace(PrintWriter(writer))
             "\n${writer}"
         }.orEmpty()
-        val line = buildString {
+        val entry = buildString {
             append("[").append(stamp).append("] ").append(event)
             if (!details.isNullOrBlank()) append(" | ").append(details.replace("\n", " "))
             append(throwable)
         }
-        val events = (prefs.getString(KEY_EVENTS, "").orEmpty().lines() + line)
-            .filter { it.isNotBlank() }.takeLast(MAX_EVENTS)
-        var joined = events.joinToString("\n")
-        if (joined.length > MAX_CHARS) joined = joined.takeLast(MAX_CHARS)
-        prefs.edit().putString(KEY_EVENTS, joined).commit()
+        val stored = OperationLogBuffer.append(
+            prefs.getString(KEY_EVENTS, "").orEmpty(),
+            entry,
+            MAX_EVENTS,
+            MAX_CHARS
+        )
+        prefs.edit().putString(KEY_EVENTS, stored).commit()
     }
 
     fun snapshot(context: Context): String = context.applicationContext
-        .getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_EVENTS, "").orEmpty()
+        .getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        .getString(KEY_EVENTS, "").orEmpty()
+        .replace(OperationLogBuffer.EVENT_SEPARATOR, "\n")
 
     fun clear(context: Context) {
         context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .edit().remove(KEY_EVENTS).commit()
         record(context, "Log limpo pelo usuário")
+    }
+}
+
+/** Pure bounded event storage; stack-trace newlines remain part of their original event. */
+internal object OperationLogBuffer {
+    const val EVENT_SEPARATOR = "\n\u001e\n"
+
+    fun append(existing: String, event: String, maxEvents: Int, maxChars: Int): String {
+        require(maxEvents > 0 && maxChars > 0)
+        val events = (existing.split(EVENT_SEPARATOR).filter { it.isNotBlank() } + event)
+            .takeLast(maxEvents)
+            .toMutableList()
+        while (events.size > 1 && events.joinToString(EVENT_SEPARATOR).length > maxChars) {
+            events.removeAt(0)
+        }
+        var result = events.joinToString(EVENT_SEPARATOR)
+        if (result.length > maxChars) result = result.takeLast(maxChars)
+        return result
     }
 }
