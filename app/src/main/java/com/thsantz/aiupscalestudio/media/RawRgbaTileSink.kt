@@ -18,7 +18,9 @@ import java.nio.channels.FileChannel
  * and fresh array allocation for every output row.
  */
 class RawRgbaTileSink(
-    private val cacheDirectory: File
+    private val cacheDirectory: File,
+    private val resumeFile: File? = null,
+    private val preserveOnAbort: Boolean = false
 ) : TileImageSink<Bitmap> {
 
     @Volatile
@@ -60,7 +62,15 @@ class RawRgbaTileSink(
             val requiredMb = requiredBytes / (1024L * 1024L)
             throw IOException("Espaço insuficiente para processar esta imagem: disponíveis ${availableMb} MB; necessários aproximadamente ${requiredMb} MB incluindo reserva de segurança.")
         }
-        val file = File.createTempFile(FILE_PREFIX, FILE_SUFFIX, cacheDirectory)
+        val requestedFile = resumeFile
+        val file = if (requestedFile != null && requestedFile.isFile && requestedFile.length() == byteCount) {
+            requestedFile
+        } else {
+            if (requestedFile?.exists() == true && !requestedFile.delete()) {
+                throw IOException("Não foi possível descartar o arquivo temporário incompatível.")
+            }
+            File.createTempFile(FILE_PREFIX, FILE_SUFFIX, cacheDirectory)
+        }
         try {
             val handle = RandomAccessFile(file, "rw")
             try {
@@ -131,6 +141,12 @@ class RawRgbaTileSink(
         }
     }
 
+    /** Makes all bytes from the just-written tile durable before journal update. */
+    override suspend fun commitTile() = withContext(Dispatchers.IO) {
+        check(!finished) { "O destino já foi finalizado." }
+        checkNotNull(output) { "O destino não foi inicializado." }.fd.sync()
+    }
+
     override suspend fun finish() = withContext(Dispatchers.IO) {
         val handle = checkNotNull(output) { "O destino não foi inicializado." }
         check(!finished) { "O destino já foi finalizado." }
@@ -153,8 +169,10 @@ class RawRgbaTileSink(
         runCatching { output?.close() }
         output = null
         channel = null
-        resultFile?.delete()
-        resultFile = null
+        if (!preserveOnAbort) {
+            resultFile?.delete()
+            resultFile = null
+        }
         outputWidth = 0
         outputHeight = 0
         expectedLength = 0L
