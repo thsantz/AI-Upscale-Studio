@@ -14,6 +14,7 @@ import com.thsantz.aiupscalestudio.ai.OnnxBitmapTileInference
 import com.thsantz.aiupscalestudio.ai.PhotoModelCatalog
 import com.thsantz.aiupscalestudio.ai.PhotoModelInstaller
 import com.thsantz.aiupscalestudio.device.AdaptiveTilePolicy
+import com.thsantz.aiupscalestudio.device.ThermalStatusInspector
 import com.thsantz.aiupscalestudio.media.PhotoProcessingArtifact
 import com.thsantz.aiupscalestudio.media.PhotoTileProcessor
 import com.thsantz.aiupscalestudio.media.TileTiming
@@ -99,8 +100,17 @@ class PhotoUpscaleWorker(
             val processingMemory = android.app.ActivityManager.MemoryInfo()
             applicationContext.getSystemService(android.app.ActivityManager::class.java)
                 ?.getMemoryInfo(processingMemory)
-            val selectedTileEdge = AdaptiveTilePolicy.choose(processingMemory.availMem, asset.recommendedTileEdge)
-            AppOperationLog.record(applicationContext, "Tile adaptativo selecionado", "availableRamBytesAfterModelLoad=${processingMemory.availMem} modelRecommended=${asset.recommendedTileEdge} selected=$selectedTileEdge overlap=${asset.tileOverlap}")
+            val thermalLevel = ThermalStatusInspector.current(applicationContext)
+            val selectedTileEdge = AdaptiveTilePolicy.choose(
+                availableRamBytes = processingMemory.availMem,
+                recommendedTileEdge = asset.recommendedTileEdge,
+                thermalLevel = thermalLevel
+            )
+            AppOperationLog.record(
+                applicationContext,
+                "Tile adaptativo selecionado",
+                "availableRamBytesAfterModelLoad=${processingMemory.availMem} thermalLevel=$thermalLevel modelRecommended=${asset.recommendedTileEdge} selected=$selectedTileEdge overlap=${asset.tileOverlap}"
+            )
             AppOperationLog.record(applicationContext, "Iniciando pipeline de tiles", "tileEdge=$selectedTileEdge modelRecommendedTile=${asset.recommendedTileEdge} overlap=${asset.tileOverlap} inputUriAuthority=${input.authority ?: "unknown"}")
             var lastLoggedPercent = -10
             var measuredTiles = 0
