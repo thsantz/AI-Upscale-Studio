@@ -32,6 +32,7 @@ class TileCheckpointStoreTest {
             assertTrue(restored.isCompleted(0))
             assertTrue(restored.isCompleted(7))
             assertFalse(restored.isCompleted(1))
+            assertEquals(setOf(0, 7), restored.completedIndices())
         } finally {
             directory.deleteRecursively()
         }
@@ -58,6 +59,7 @@ class TileCheckpointStoreTest {
             assertEquals(1, store.markCompleted(2))
             assertEquals(1, store.markCompleted(2))
             assertTrue(store.clear())
+            assertEquals(emptySet<Int>(), store.completedIndices())
             assertEquals(0, TileCheckpointStore(directory, identity(), 3).load())
         } finally {
             directory.deleteRecursively()
