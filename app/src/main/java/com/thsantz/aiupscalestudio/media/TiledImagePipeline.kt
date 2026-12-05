@@ -82,6 +82,8 @@ object TiledImagePipeline {
             )
             for (tile in tiles) {
                 currentCoroutineContext().ensureActive()
+                onBeforeTile(completedTiles, tiles.size)
+                currentCoroutineContext().ensureActive()
                 var decoded: T? = null
                 var upscaled: T? = null
                 var core: T? = null
