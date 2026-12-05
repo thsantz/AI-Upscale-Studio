@@ -356,10 +356,13 @@ private fun StudioHome() {
                             var inputBitmap: Bitmap? = null
                             var outputBitmap: Bitmap? = null
                             try {
+                                val benchmarkStartedNs = android.os.SystemClock.elapsedRealtimeNanos()
+                                val sessionStartedNs = benchmarkStartedNs
                                 val openedSession = PhotoModelInstaller.installAndOpen(
                                     asset = modelAsset,
                                     privateModelsDirectory = modelDirectory
                                 )
+                                val sessionReadyNs = android.os.SystemClock.elapsedRealtimeNanos()
                                 session = openedSession
                                 val sourceBitmap = Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888)
                                 inputBitmap = sourceBitmap
@@ -369,16 +372,25 @@ private fun StudioHome() {
                                     Color.rgb(x * 16, y * 16, (x + y) * 8)
                                 }
                                 sourceBitmap.setPixels(pixels, 0, 16, 0, 0, 16, 16)
+                                val inferenceStartedNs = android.os.SystemClock.elapsedRealtimeNanos()
                                 val resultBitmap = OnnxBitmapTileInference(openedSession, modelAsset.tensorSpec)
                                     .upscale(sourceBitmap, 4)
+                                val inferenceFinishedNs = android.os.SystemClock.elapsedRealtimeNanos()
                                 outputBitmap = resultBitmap
                                 check(resultBitmap.width == 64 && resultBitmap.height == 64) {
                                     "O modelo retornou dimensões inesperadas."
                                 }
                                 val backend = openedSession.requestedBackend.name
                                 val fallback = openedSession.fallbackReason?.let { " • fallback: $it" } ?: ""
-                                modelStatus = "Teste de IA concluído: 16×16 → 64×64 • backend $backend$fallback"
-                                AppOperationLog.record(context, "Teste ONNX aprovado", "input=16x16 output=${resultBitmap.width}x${resultBitmap.height} backend=$backend fallback=${openedSession.fallbackReason ?: "none"}")
+                                val modelOpenMs = (sessionReadyNs - sessionStartedNs) / 1_000_000L
+                                val smokeInferenceMs = (inferenceFinishedNs - inferenceStartedNs) / 1_000_000L
+                                val totalSmokeMs = (inferenceFinishedNs - benchmarkStartedNs) / 1_000_000L
+                                modelStatus = "Teste de IA concluído: 16×16 → 64×64 • $backend • sessão ${modelOpenMs} ms • teste ${smokeInferenceMs} ms$fallback"
+                                AppOperationLog.record(
+                                    context,
+                                    "Teste ONNX aprovado",
+                                    "input=16x16 output=${resultBitmap.width}x${resultBitmap.height} backend=$backend threads=${openedSession.intraOpThreads} session_open_ms=$modelOpenMs smoke_inference_ms=$smokeInferenceMs total_smoke_ms=$totalSmokeMs fallback=${openedSession.fallbackReason ?: "none"}; atenção: teste sintético 16x16, não representa benchmark de foto real"
+                                )
                             } catch (cancelled: CancellationException) {
                                 throw cancelled
                             } catch (error: Exception) {
