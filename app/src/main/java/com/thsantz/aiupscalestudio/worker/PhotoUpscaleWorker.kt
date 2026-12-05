@@ -120,6 +120,7 @@ class PhotoUpscaleWorker(
             var inferenceTotalNanos = 0L
             var cropTotalNanos = 0L
             var writeTotalNanos = 0L
+            var thermalWaitMs = 0L
             val processor = PhotoTileProcessor(
                 contentResolver = applicationContext.contentResolver,
                 cacheDirectory = File(applicationContext.cacheDir, "photo_tiles")
@@ -188,7 +189,12 @@ class PhotoUpscaleWorker(
                             KEY_PERCENT to (completedTiles * 100 / totalTiles.coerceAtLeast(1)),
                             KEY_STATUS to "Ajustando ritmo por temperatura do aparelho"
                         ))
-                        delay(coolingDelayMs)
+                        val coolingStartedAt = android.os.SystemClock.elapsedRealtime()
+                        try {
+                            delay(coolingDelayMs)
+                        } finally {
+                            thermalWaitMs += (android.os.SystemClock.elapsedRealtime() - coolingStartedAt).coerceAtLeast(0L)
+                        }
                     }
                 },
                 onTileTiming = { timing: TileTiming ->
@@ -210,7 +216,7 @@ class PhotoUpscaleWorker(
             AppOperationLog.record(
                 applicationContext,
                 "Resumo final de desempenho do upscale",
-                "tiles=$measuredTiles elapsedMs=$totalProcessingMs throughputTilesPerSecond=${"%.3f".format(java.util.Locale.US, tilesPerSecond)} avgReadMs=${readTotalNanos / timingDivisor / 1_000_000} avgInferenceMs=${inferenceTotalNanos / timingDivisor / 1_000_000} avgCropMs=${cropTotalNanos / timingDivisor / 1_000_000} avgWriteMs=${writeTotalNanos / timingDivisor / 1_000_000} thermalLevelAtEnd=$lastThermalLevel output=${artifact!!.width}x${artifact!!.height}"
+                "tiles=$measuredTiles elapsedMs=$totalProcessingMs thermalWaitMs=$thermalWaitMs activeProcessingMs=${(totalProcessingMs - thermalWaitMs).coerceAtLeast(0L)} throughputTilesPerSecond=${"%.3f".format(java.util.Locale.US, tilesPerSecond)} avgReadMs=${readTotalNanos / timingDivisor / 1_000_000} avgInferenceMs=${inferenceTotalNanos / timingDivisor / 1_000_000} avgCropMs=${cropTotalNanos / timingDivisor / 1_000_000} avgWriteMs=${writeTotalNanos / timingDivisor / 1_000_000} thermalLevelAtEnd=$lastThermalLevel output=${artifact!!.width}x${artifact!!.height}"
             )
 
             stage = "exportação PNG"
