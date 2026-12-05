@@ -17,7 +17,7 @@ import java.util.zip.Deflater
  * Encodes a disk-backed, tightly packed RGBA8888 file as an 8-bit PNG.
  *
  * Memory use is bounded to one raw scanline plus a small compression buffer.
- * The caller owns [destination]; it is flushed but not closed by this method.
+ * The caller owns [destination]; it is flushed but not closed by this method. BEST_SPEED is the default because PNG compression is lossless and faster encoding reduces export time.
  */
 object PngRgbaStreamEncoder {
     private val SIGNATURE = byteArrayOf(
@@ -34,7 +34,7 @@ object PngRgbaStreamEncoder {
         width: Int,
         height: Int,
         destination: OutputStream,
-        compressionLevel: Int = Deflater.DEFAULT_COMPRESSION
+        compressionLevel: Int = Deflater.BEST_SPEED
     ) = withContext(Dispatchers.IO) {
         require(width > 0 && height > 0) { "Dimensões PNG inválidas." }
         require(compressionLevel in Deflater.DEFAULT_COMPRESSION..Deflater.BEST_COMPRESSION ||
