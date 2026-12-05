@@ -13,6 +13,12 @@ import kotlinx.coroutines.withContext
  * Concrete Android bridge: regional decoding -> tiled inference -> disk-backed RGBA canvas.
  * A real model implementation is supplied through [TileInference]; no placeholder AI is run.
  */
+data class PhotoTileResumeConfig(
+    val directory: File,
+    val sourceFingerprint: String,
+    val modelSha256: String
+)
+
 class PhotoTileProcessor(
     private val contentResolver: ContentResolver,
     private val cacheDirectory: File
@@ -25,10 +31,35 @@ class PhotoTileProcessor(
         inference: TileInference<Bitmap>,
         onProgress: (TileProgress) -> Unit = {},
         onTileTiming: (TileTiming) -> Unit = {},
-        onBeforeTile: suspend (completedTiles: Int, totalTiles: Int) -> Unit = { _, _ -> }
+        onBeforeTile: suspend (completedTiles: Int, totalTiles: Int) -> Unit = { _, _ -> },
+        resumeConfig: PhotoTileResumeConfig? = null
     ): PhotoProcessingArtifact = withContext(Dispatchers.IO) {
         val source = AndroidBitmapRegionSource.open(contentResolver, input)
-        val sink = RawRgbaTileSink(cacheDirectory)
+        val tilePlan = ImageTilePlanner.plan(source.width, source.height, tileEdge, overlap)
+        val checkpointStore = resumeConfig?.let { config ->
+            TileCheckpointStore(
+                directory = config.directory,
+                identity = TileCheckpointStore.Identity(
+                    sourceFingerprint = config.sourceFingerprint,
+                    modelSha256 = config.modelSha256,
+                    scale = scale,
+                    imageWidth = source.width,
+                    imageHeight = source.height,
+                    tileEdge = tileEdge,
+                    overlap = overlap
+                ),
+                tileCount = tilePlan.size
+            ).also { it.load() }
+        }
+        val sink = if (resumeConfig != null) {
+            RawRgbaTileSink(
+                cacheDirectory = resumeConfig.directory,
+                resumeFile = File(resumeConfig.directory, "upscale-output.rgba"),
+                preserveOnAbort = true
+            )
+        } else {
+            RawRgbaTileSink(cacheDirectory)
+        }
         var primaryFailure: Throwable? = null
         var completedArtifact: PhotoProcessingArtifact? = null
         try {
@@ -45,8 +76,13 @@ class PhotoTileProcessor(
                 release = { bitmap -> if (!bitmap.isRecycled) bitmap.recycle() },
                 onProgress = onProgress,
                 onTileTiming = onTileTiming,
-                onBeforeTile = onBeforeTile
+                onBeforeTile = onBeforeTile,
+                completedTileIndices = checkpointStore?.completedIndices() ?: emptySet(),
+                onTileCommitted = { tileIndex -> checkpointStore?.markCompleted(tileIndex) }
             )
+            if (checkpointStore != null && !checkpointStore.clear()) {
+                throw IOException("Não foi possível finalizar o diário de retomada.")
+            }
             val output = sink.resultFile
                 ?: throw IOException("O processamento terminou sem gerar o arquivo de saída.")
             PhotoProcessingArtifact(
