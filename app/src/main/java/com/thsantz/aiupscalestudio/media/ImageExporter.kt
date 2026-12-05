@@ -48,13 +48,20 @@ object ImageExporter {
         rgbaFile: File,
         width: Int,
         height: Int,
-        destination: Uri
+        destination: Uri,
+        onProgress: (completedRows: Int, totalRows: Int) -> Unit = { _, _ -> }
     ): Result<Unit> = withContext(Dispatchers.IO) {
         runCatching {
             val output = resolver.openOutputStream(destination, "w")
                 ?: throw IllegalStateException("Não foi possível abrir o destino para gravação.")
             output.use { stream ->
-                PngRgbaStreamEncoder.encode(rgbaFile, width, height, stream)
+                PngRgbaStreamEncoder.encode(
+                    rgbaFile = rgbaFile,
+                    width = width,
+                    height = height,
+                    destination = stream,
+                    onProgress = onProgress
+                )
             }
         }
     }
