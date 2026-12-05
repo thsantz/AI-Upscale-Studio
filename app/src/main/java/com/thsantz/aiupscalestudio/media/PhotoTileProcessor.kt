@@ -35,47 +35,51 @@ class PhotoTileProcessor(
         resumeConfig: PhotoTileResumeConfig? = null
     ): PhotoProcessingArtifact = withContext(Dispatchers.IO) {
         val source = AndroidBitmapRegionSource.open(contentResolver, input)
-        val tilePlan = ImageTilePlanner.plan(source.width, source.height, tileEdge, overlap)
-        val checkpointStore = resumeConfig?.let { config ->
-            TileCheckpointStore(
-                directory = config.directory,
-                identity = TileCheckpointStore.Identity(
-                    sourceFingerprint = config.sourceFingerprint,
-                    modelSha256 = config.modelSha256,
-                    scale = scale,
-                    imageWidth = source.width,
-                    imageHeight = source.height,
-                    tileEdge = tileEdge,
-                    overlap = overlap
-                ),
-                tileCount = tilePlan.size
-            )
-        }
-        val resumeOutput = resumeConfig?.let { File(it.directory, "upscale-output.rgba") }
-        if (checkpointStore != null) {
-            val expectedBytes = Math.multiplyExact(
-                Math.multiplyExact(source.width.toLong() * scale, source.height.toLong() * scale),
-                4L
-            )
-            if (resumeOutput?.isFile != true || resumeOutput.length() != expectedBytes) {
-                if (!checkpointStore.clear()) throw IOException("Não foi possível invalidar checkpoints sem saída íntegra.")
-            } else {
-                checkpointStore.load()
-            }
-        }
-        val sink = if (resumeConfig != null) {
-            RawRgbaTileSink(
-                cacheDirectory = resumeConfig.directory,
-                resumeFile = File(resumeConfig.directory, "upscale-output.rgba"),
-                preserveOnAbort = true,
-                durableCommits = true
-            )
-        } else {
-            RawRgbaTileSink(cacheDirectory)
-        }
+        var sink: RawRgbaTileSink? = null
         var primaryFailure: Throwable? = null
         var completedArtifact: PhotoProcessingArtifact? = null
         try {
+            val tilePlan = ImageTilePlanner.plan(source.width, source.height, tileEdge, overlap)
+            val checkpointStore = resumeConfig?.let { config ->
+                TileCheckpointStore(
+                    directory = config.directory,
+                    identity = TileCheckpointStore.Identity(
+                        sourceFingerprint = config.sourceFingerprint,
+                        modelSha256 = config.modelSha256,
+                        scale = scale,
+                        imageWidth = source.width,
+                        imageHeight = source.height,
+                        tileEdge = tileEdge,
+                        overlap = overlap
+                    ),
+                    tileCount = tilePlan.size
+                )
+            }
+            val resumeOutput = resumeConfig?.let { File(it.directory, "upscale-output.rgba") }
+            if (checkpointStore != null) {
+                val expectedBytes = Math.multiplyExact(
+                    Math.multiplyExact(source.width.toLong() * scale, source.height.toLong() * scale),
+                    4L
+                )
+                if (resumeOutput?.isFile != true || resumeOutput.length() != expectedBytes) {
+                    if (!checkpointStore.clear()) {
+                        throw IOException("Não foi possível invalidar checkpoints sem saída íntegra.")
+                    }
+                } else {
+                    checkpointStore.load()
+                }
+            }
+            sink = if (resumeConfig != null) {
+                RawRgbaTileSink(
+                    cacheDirectory = resumeConfig.directory,
+                    resumeFile = File(resumeConfig.directory, "upscale-output.rgba"),
+                    preserveOnAbort = true,
+                    durableCommits = true
+                )
+            } else {
+                RawRgbaTileSink(cacheDirectory)
+            }
+            val activeSink = checkNotNull(sink)
             TiledImagePipeline.process(
                 imageWidth = source.width,
                 imageHeight = source.height,
@@ -85,7 +89,7 @@ class PhotoTileProcessor(
                 source = source,
                 inference = inference,
                 cropper = AndroidBitmapTileCropper,
-                sink = sink,
+                sink = activeSink,
                 release = { bitmap -> if (!bitmap.isRecycled) bitmap.recycle() },
                 onProgress = onProgress,
                 onTileTiming = onTileTiming,
@@ -96,16 +100,16 @@ class PhotoTileProcessor(
             if (checkpointStore != null && !checkpointStore.clear()) {
                 throw IOException("Não foi possível finalizar o diário de retomada.")
             }
-            val output = sink.resultFile
+            val output = activeSink.resultFile
                 ?: throw IOException("O processamento terminou sem gerar o arquivo de saída.")
             PhotoProcessingArtifact(
                 rgbaFile = output,
-                width = sink.width,
-                height = sink.height
+                width = activeSink.width,
+                height = activeSink.height
             ).also { completedArtifact = it }
         } catch (failure: Throwable) {
             primaryFailure = failure
-            runCatching { sink.abort() }.onFailure { cleanupFailure ->
+            runCatching { sink?.abort() }.onFailure { cleanupFailure ->
                 if (cleanupFailure !== failure) failure.addSuppressed(cleanupFailure)
             }
             throw failure
