@@ -12,6 +12,20 @@ import org.junit.Test
 
 class ProcessingFoundationTest {
     @Test
+    fun adaptiveTilePolicyUsesSmallerTilesUnderMemoryPressure() {
+        val gib = 1024L * 1024L * 1024L
+        assertEquals(64, com.thsantz.aiupscalestudio.device.AdaptiveTilePolicy.choose(gib, 128))
+        assertEquals(96, com.thsantz.aiupscalestudio.device.AdaptiveTilePolicy.choose(2L * gib, 128))
+        assertEquals(128, com.thsantz.aiupscalestudio.device.AdaptiveTilePolicy.choose(3L * gib, 128))
+    }
+
+    @Test
+    fun adaptiveTilePolicyNeverExceedsModelRecommendation() {
+        val gib = 1024L * 1024L * 1024L
+        assertEquals(80, com.thsantz.aiupscalestudio.device.AdaptiveTilePolicy.choose(8L * gib, 80))
+    }
+
+    @Test
     fun lowMemoryDeviceGetsEconomyRecommendation() {
         val device = profile(ramGiB = 3.0, availableRamGiB = 0.7, lowRam = true)
         val recommendation = ProcessingAdvisor.recommend(device)
