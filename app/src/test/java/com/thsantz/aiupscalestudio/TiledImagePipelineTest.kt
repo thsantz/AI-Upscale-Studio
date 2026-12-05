@@ -335,4 +335,55 @@ class TiledImagePipelineTest {
         }
     }
 
+
+    @Test
+    fun resumesOnlyUncommittedTilesAndPersistsAfterSinkCommit() = runBlocking {
+        val planned = com.thsantz.aiupscalestudio.media.ImageTilePlanner.plan(500, 300, 256, 16)
+        val skipped = setOf(0, 2)
+        val processed = mutableListOf<Int>()
+        val committed = mutableListOf<Int>()
+        var flushCount = 0
+        var progress: TileProgress? = null
+        TiledImagePipeline.process(
+            imageWidth = 500,
+            imageHeight = 300,
+            scale = 2,
+            tileEdge = 256,
+            overlap = 16,
+            source = object : TileImageSource<Int> {
+                override suspend fun read(rect: ImageRect): Int {
+                    return planned.indexOfFirst {
+                        it.sourceLeft == rect.left && it.sourceTop == rect.top &&
+                            it.sourceRight == rect.right && it.sourceBottom == rect.bottom
+                    }
+                }
+            },
+            inference = object : TileInference<Int> {
+                override suspend fun upscale(tile: Int, scale: Int) = tile
+            },
+            cropper = object : TileCropper<Int> {
+                override fun crop(tile: Int, left: Int, top: Int, right: Int, bottom: Int) = tile
+            },
+            sink = object : TileImageSink<Int> {
+                override suspend fun begin(width: Int, height: Int) = Unit
+                override suspend fun writeCore(tile: Int, outputLeft: Int, outputTop: Int) {
+                    processed += tile
+                }
+                override suspend fun commitTile() { flushCount++ }
+                override suspend fun finish() = Unit
+                override suspend fun abort() = Unit
+            },
+            completedTileIndices = skipped,
+            onTileCommitted = { committed += it },
+            onProgress = { progress = it }
+        )
+        val expected = planned.indices.filterNot { it in skipped }
+        assertEquals(expected, processed)
+        assertEquals(expected, committed)
+        assertEquals(expected.size, flushCount)
+        assertEquals(planned.size, progress?.totalTiles)
+        assertEquals(planned.size, progress?.completedTiles)
+        assertEquals(100, progress?.percent)
+    }
+
 }
