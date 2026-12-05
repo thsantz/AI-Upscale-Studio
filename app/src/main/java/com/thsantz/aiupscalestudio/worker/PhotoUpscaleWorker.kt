@@ -165,7 +165,7 @@ class PhotoUpscaleWorker(
                         ThermalLevel.SEVERE -> 900L
                         ThermalLevel.CRITICAL -> 1800L
                         ThermalLevel.EMERGENCY, ThermalLevel.SHUTDOWN -> 3000L
-                        ThermalLevel.UNKNOWN -> 150L
+                        ThermalLevel.UNKNOWN -> 0L
                         ThermalLevel.NORMAL, ThermalLevel.LIGHT -> 0L
                     }
                     if (coolingDelayMs > 0L) {
