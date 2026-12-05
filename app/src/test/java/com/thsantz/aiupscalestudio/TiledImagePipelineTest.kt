@@ -219,10 +219,10 @@ class TiledImagePipelineTest {
     fun reportsNonNegativePerTileStageTimings() = runBlocking {
         val timings = mutableListOf<com.thsantz.aiupscalestudio.media.TileTiming>()
         TiledImagePipeline.process(
-            imageWidth = 96,
-            imageHeight = 64,
+            imageWidth = 128,
+            imageHeight = 96,
             scale = 2,
-            tileEdge = 48,
+            tileEdge = 64,
             overlap = 8,
             source = object : TileImageSource<Int> {
                 override suspend fun read(rect: ImageRect) = rect.width * rect.height
