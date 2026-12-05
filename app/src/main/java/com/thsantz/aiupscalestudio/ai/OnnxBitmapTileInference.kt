@@ -11,6 +11,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.nio.FloatBuffer
 import kotlin.math.roundToInt
 
 enum class ModelChannelOrder { RGB, BGR }
@@ -43,6 +44,10 @@ class OnnxBitmapTileInference(
     private val spec: OnnxImageModelSpec
 ) : TileInference<Bitmap> {
     private val inferenceLock = Any()
+    private var inputPixels = IntArray(0)
+    private var inputStorage: ByteBuffer? = null
+    private var inputFloats: FloatBuffer? = null
+    private var outputRowPixels = IntArray(0)
 
     init {
         require(spec.inputName in model.inputNames) { "O nome do tensor de entrada não existe no modelo." }
@@ -60,13 +65,18 @@ class OnnxBitmapTileInference(
         synchronized(inferenceLock) {
             val inputWidth = tile.width
             val inputHeight = tile.height
-            val inputPixels = IntArray(Math.multiplyExact(inputWidth, inputHeight))
+            val inputPixelCount = Math.multiplyExact(inputWidth, inputHeight)
+            if (inputPixels.size < inputPixelCount) inputPixels = IntArray(inputPixelCount)
             tile.getPixels(inputPixels, 0, inputWidth, 0, 0, inputWidth, inputHeight)
 
-            val tensorBytes = Math.multiplyExact(Math.multiplyExact(inputPixels.size, 3), Float.SIZE_BYTES)
-            val tensorData = ByteBuffer.allocateDirect(tensorBytes)
-                .order(ByteOrder.nativeOrder()).asFloatBuffer()
-            val planeSize = inputPixels.size
+            val tensorBytes = Math.multiplyExact(Math.multiplyExact(inputPixelCount, 3), Float.SIZE_BYTES)
+            if (inputStorage == null || inputStorage!!.capacity() < tensorBytes) {
+                inputStorage = ByteBuffer.allocateDirect(tensorBytes).order(ByteOrder.nativeOrder())
+                inputFloats = inputStorage!!.asFloatBuffer()
+            }
+            val tensorData = checkNotNull(inputFloats)
+            tensorData.clear()
+            val planeSize = inputPixelCount
             for (index in inputPixels.indices) {
                 val color = inputPixels[index]
                 val red = Color.red(color) * spec.inputScale + spec.inputBias
@@ -84,6 +94,7 @@ class OnnxBitmapTileInference(
             }
             tensorData.position(0)
 
+            tensorData.limit(inputPixelCount * 3)
             val inputTensor = OnnxTensor.createTensor(
                 model.environment,
                 tensorData,
@@ -124,7 +135,8 @@ class OnnxBitmapTileInference(
                     }
                     val outputBitmap = Bitmap.createBitmap(expectedWidth, expectedHeight, Bitmap.Config.ARGB_8888)
                     try {
-                        val rowPixels = IntArray(expectedWidth)
+                        if (outputRowPixels.size < expectedWidth) outputRowPixels = IntArray(expectedWidth)
+                        val rowPixels = outputRowPixels
                         for (y in 0 until expectedHeight) {
                             coroutineContext.ensureActive()
                             val rowOffset = y * expectedWidth
