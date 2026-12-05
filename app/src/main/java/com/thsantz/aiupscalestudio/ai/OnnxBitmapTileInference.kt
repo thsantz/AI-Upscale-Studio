@@ -77,7 +77,7 @@ class OnnxBitmapTileInference(
             val tensorData = checkNotNull(inputFloats)
             tensorData.clear()
             val planeSize = inputPixelCount
-            for (index in inputPixels.indices) {
+            for (index in 0 until inputPixelCount) {
                 val color = inputPixels[index]
                 val red = Color.red(color) * spec.inputScale + spec.inputBias
                 val green = Color.green(color) * spec.inputScale + spec.inputBias
