@@ -97,9 +97,8 @@ class PhotoTileProcessor(
                 completedTileIndices = checkpointStore?.completedIndices() ?: emptySet(),
                 onTileCommitted = { tileIndex -> checkpointStore?.markCompleted(tileIndex) }
             )
-            if (checkpointStore != null && !checkpointStore.clear()) {
-                throw IOException("Não foi possível finalizar o diário de retomada.")
-            }
+            // Keep the completed journal until export succeeds. If the process dies
+            // between rendering and export, the next worker can reuse every tile.
             val output = activeSink.resultFile
                 ?: throw IOException("O processamento terminou sem gerar o arquivo de saída.")
             PhotoProcessingArtifact(
