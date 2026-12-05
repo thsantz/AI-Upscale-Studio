@@ -63,6 +63,7 @@ class PhotoUpscaleWorker(
         var session: com.thsantz.aiupscalestudio.ai.OnnxModelSession? = null
         var exportCompleted = false
         var wasCancelled = false
+        var shouldRetryExport = false
         val resumeDirectory = File(applicationContext.filesDir, "upscale_jobs/$id")
         val resumeConfig = PhotoTileResumeConfig(
             directory = resumeDirectory,
@@ -276,12 +277,22 @@ class PhotoUpscaleWorker(
             throw cancelled
         } catch (error: Exception) {
             AppOperationLog.record(applicationContext, "Falha no trabalho de upscale", "workId=$id stage=$stage attempt=$runAttemptCount", error)
-            Result.failure(workDataOf(KEY_ERROR to (error.message ?: "Falha no processamento da foto.")))
+            if (stage == "exportação PNG" && runAttemptCount < MAX_EXPORT_RETRIES) {
+                shouldRetryExport = true
+                AppOperationLog.record(
+                    applicationContext,
+                    "Nova tentativa de exportação agendada",
+                    "workId=$id attempt=$runAttemptCount checkpointsPreserved=true"
+                )
+                Result.retry()
+            } else {
+                Result.failure(workDataOf(KEY_ERROR to (error.message ?: "Falha no processamento da foto.")))
+            }
         } finally {
             runCatching { session?.close() }.onFailure {
                 AppOperationLog.record(applicationContext, "Falha ao fechar sessão ONNX", "workId=$id stage=$stage", it)
             }
-            if (!wasCancelled) {
+            if (!wasCancelled && !shouldRetryExport) {
                 runCatching { artifact?.close() }.onFailure {
                     AppOperationLog.record(applicationContext, "Falha ao remover artefato temporário", "workId=$id", it)
                 }
@@ -289,9 +300,10 @@ class PhotoUpscaleWorker(
                     AppOperationLog.record(applicationContext, "Falha ao limpar dados de retomada", "workId=$id", it)
                 }
             } else {
-                AppOperationLog.record(applicationContext, "Checkpoint preservado após cancelamento/interrupção", "workId=$id directory=${resumeDirectory.name}")
+                val reason = if (shouldRetryExport) "falha temporária de exportação" else "cancelamento/interrupção"
+                AppOperationLog.record(applicationContext, "Checkpoint preservado", "workId=$id reason=$reason directory=${resumeDirectory.name}")
             }
-            if (!exportCompleted) {
+            if (!exportCompleted && !shouldRetryExport) {
                 runCatching { applicationContext.contentResolver.delete(output, null, null) }
                     .onSuccess { deleted ->
                         AppOperationLog.record(applicationContext, "Limpeza do destino após falha/cancelamento", "deletedRows=$deleted")
@@ -377,6 +389,7 @@ class PhotoUpscaleWorker(
         const val CHANNEL_ID = "photo_ai_processing"
         const val NOTIFICATION_ID = 4201
         const val DEFAULT_SCALE = 4
+        private const val MAX_EXPORT_RETRIES = 2
         private const val MIN_AVAILABLE_RAM_BYTES = 1536L * 1024L * 1024L
     }
 }
