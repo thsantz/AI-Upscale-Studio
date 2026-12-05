@@ -23,7 +23,8 @@ class PhotoTileProcessor(
         tileEdge: Int,
         overlap: Int,
         inference: TileInference<Bitmap>,
-        onProgress: (TileProgress) -> Unit = {}
+        onProgress: (TileProgress) -> Unit = {},
+        onTileTiming: (TileTiming) -> Unit = {}
     ): PhotoProcessingArtifact = withContext(Dispatchers.IO) {
         val source = AndroidBitmapRegionSource.open(contentResolver, input)
         val sink = RawRgbaTileSink(cacheDirectory)
@@ -41,7 +42,8 @@ class PhotoTileProcessor(
                 cropper = AndroidBitmapTileCropper,
                 sink = sink,
                 release = { bitmap -> if (!bitmap.isRecycled) bitmap.recycle() },
-                onProgress = onProgress
+                onProgress = onProgress,
+                onTileTiming = onTileTiming
             )
             val output = sink.resultFile
                 ?: throw IOException("O processamento terminou sem gerar o arquivo de saída.")
