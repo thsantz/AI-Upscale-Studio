@@ -15,6 +15,7 @@ import com.thsantz.aiupscalestudio.ai.PhotoModelCatalog
 import com.thsantz.aiupscalestudio.ai.PhotoModelInstaller
 import com.thsantz.aiupscalestudio.media.PhotoProcessingArtifact
 import com.thsantz.aiupscalestudio.media.PhotoTileProcessor
+import com.thsantz.aiupscalestudio.media.TileTiming
 import com.thsantz.aiupscalestudio.diagnostics.AppOperationLog
 import java.io.File
 import kotlinx.coroutines.CancellationException
@@ -96,6 +97,11 @@ class PhotoUpscaleWorker(
             stage = "processamento por blocos"
             AppOperationLog.record(applicationContext, "Iniciando pipeline de tiles", "tileEdge=${asset.recommendedTileEdge} overlap=${asset.tileOverlap} inputUriAuthority=${input.authority ?: "unknown"}")
             var lastLoggedPercent = -10
+            var measuredTiles = 0
+            var readTotalNanos = 0L
+            var inferenceTotalNanos = 0L
+            var cropTotalNanos = 0L
+            var writeTotalNanos = 0L
             val processor = PhotoTileProcessor(
                 contentResolver = applicationContext.contentResolver,
                 cacheDirectory = File(applicationContext.cacheDir, "photo_tiles")
@@ -110,7 +116,12 @@ class PhotoUpscaleWorker(
                     val percent = progress.percent.coerceIn(0, 100)
                     if (percent >= lastLoggedPercent + 10 || percent == 100) {
                         lastLoggedPercent = percent
-                        AppOperationLog.record(applicationContext, "Progresso do upscale", "percent=$percent tiles=${progress.completedTiles}/${progress.totalTiles}")
+                        val count = measuredTiles.coerceAtLeast(1)
+                        AppOperationLog.record(
+                            applicationContext,
+                            "Progresso e desempenho do upscale",
+                            "percent=$percent tiles=${progress.completedTiles}/${progress.totalTiles} avgReadMs=${readTotalNanos / count / 1_000_000} avgInferenceMs=${inferenceTotalNanos / count / 1_000_000} avgCropMs=${cropTotalNanos / count / 1_000_000} avgWriteMs=${writeTotalNanos / count / 1_000_000}"
+                        )
                     }
                     setProgressAsync(workDataOf(
                         KEY_PERCENT to percent,
@@ -119,6 +130,13 @@ class PhotoUpscaleWorker(
                         KEY_TOTAL_TILES to progress.totalTiles
                     ))
                     setForegroundAsync(createForegroundInfo(percent, "Processando foto: $percent%"))
+                },
+                onTileTiming = { timing: TileTiming ->
+                    measuredTiles++
+                    readTotalNanos += timing.readNanos
+                    inferenceTotalNanos += timing.inferenceNanos
+                    cropTotalNanos += timing.cropNanos
+                    writeTotalNanos += timing.writeNanos
                 }
             )
 
