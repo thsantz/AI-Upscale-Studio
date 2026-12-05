@@ -28,6 +28,8 @@ interface TileInference<T> {
 interface TileImageSink<T> {
     suspend fun begin(width: Int, height: Int)
     suspend fun writeCore(tile: T, outputLeft: Int, outputTop: Int)
+    /** Flushes the current tile before its checkpoint may be persisted. */
+    suspend fun commitTile() = Unit
     suspend fun finish()
     suspend fun abort()
 }
@@ -68,19 +70,24 @@ object TiledImagePipeline {
         release: (T) -> Unit = {},
         onProgress: (TileProgress) -> Unit = {},
         onTileTiming: (TileTiming) -> Unit = {},
-        onBeforeTile: suspend (completedTiles: Int, totalTiles: Int) -> Unit = { _, _ -> }
+        onBeforeTile: suspend (completedTiles: Int, totalTiles: Int) -> Unit = { _, _ -> },
+        completedTileIndices: Set<Int> = emptySet(),
+        onTileCommitted: suspend (tileIndex: Int) -> Unit = {}
     ) {
         require(scale in setOf(2, 4, 8)) { "Escala deve ser 2x, 4x ou 8x." }
         val tiles = ImageTilePlanner.plan(imageWidth, imageHeight, tileEdge, overlap)
+        require(completedTileIndices.all { it in tiles.indices }) { "Checkpoint contém índice de tile inválido." }
         var sinkMayNeedAbort = false
-        var completedTiles = 0
+        var completedTiles = completedTileIndices.size
         try {
             sinkMayNeedAbort = true
             sink.begin(
                 Math.multiplyExact(imageWidth, scale),
                 Math.multiplyExact(imageHeight, scale)
             )
-            for (tile in tiles) {
+            onProgress(TileProgress(completedTiles, tiles.size, completedTiles * 100 / tiles.size))
+            for ((tileIndex, tile) in tiles.withIndex()) {
+                if (tileIndex in completedTileIndices) continue
                 currentCoroutineContext().ensureActive()
                 onBeforeTile(completedTiles, tiles.size)
                 currentCoroutineContext().ensureActive()
@@ -121,6 +128,9 @@ object TiledImagePipeline {
                     startedAt = System.nanoTime()
                     sink.writeCore(core, outputLeft, outputTop)
                     writeNanos = System.nanoTime() - startedAt
+                    currentCoroutineContext().ensureActive()
+                    sink.commitTile()
+                    onTileCommitted(tileIndex)
                 } catch (failure: Throwable) {
                     tileFailure = failure
                     throw failure
