@@ -64,12 +64,12 @@ class RawRgbaTileSink(
             throw IOException("Espaço insuficiente para processar esta imagem: disponíveis ${availableMb} MB; necessários aproximadamente ${requiredMb} MB incluindo reserva de segurança.")
         }
         val requestedFile = resumeFile
-        val file = if (requestedFile != null && requestedFile.isFile && requestedFile.length() == byteCount) {
-            requestedFile
-        } else {
-            if (requestedFile?.exists() == true && !requestedFile.delete()) {
+        val file = if (requestedFile != null) {
+            if (requestedFile.exists() && requestedFile.length() != byteCount && !requestedFile.delete()) {
                 throw IOException("Não foi possível descartar o arquivo temporário incompatível.")
             }
+            requestedFile
+        } else {
             File.createTempFile(FILE_PREFIX, FILE_SUFFIX, cacheDirectory)
         }
         try {
