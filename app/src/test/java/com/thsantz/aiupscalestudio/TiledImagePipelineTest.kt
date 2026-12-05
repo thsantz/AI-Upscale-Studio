@@ -19,6 +19,7 @@ class TiledImagePipelineTest {
         val readRects = mutableListOf<ImageRect>()
         val writes = mutableListOf<Triple<Int, Int, Int>>()
         val progress = mutableListOf<TileProgress>()
+        val beforeTile = mutableListOf<Pair<Int, Int>>()
         var outputSize = 0 to 0
         var finished = false
         var aborted = false
@@ -55,12 +56,16 @@ class TiledImagePipelineTest {
                 override suspend fun finish() { finished = true }
                 override suspend fun abort() { aborted = true }
             },
-            onProgress = { progress += it }
+            onProgress = { progress += it },
+            onBeforeTile = { completed, total -> beforeTile += completed to total }
         )
 
         assertEquals(1000 to 600, outputSize)
         assertEquals(readRects.size, writes.size)
         assertEquals(readRects.size, progress.size)
+        assertEquals(readRects.size, beforeTile.size)
+        assertEquals(0 to readRects.size, beforeTile.first())
+        assertEquals((readRects.size - 1) to readRects.size, beforeTile.last())
         assertEquals(100, progress.last().percent)
         assertTrue(finished)
         assertTrue(!aborted)
