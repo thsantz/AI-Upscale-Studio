@@ -18,6 +18,7 @@ import com.thsantz.aiupscalestudio.device.ThermalStatusInspector
 import com.thsantz.aiupscalestudio.device.ThermalLevel
 import com.thsantz.aiupscalestudio.media.PhotoProcessingArtifact
 import com.thsantz.aiupscalestudio.media.PhotoTileProcessor
+import com.thsantz.aiupscalestudio.media.PhotoTileResumeConfig
 import com.thsantz.aiupscalestudio.media.TileTiming
 import com.thsantz.aiupscalestudio.diagnostics.AppOperationLog
 import java.io.File
@@ -28,7 +29,7 @@ import kotlinx.coroutines.delay
  * Durable foreground worker for local photo super-resolution.
  *
  * WorkManager persists the request and can recreate this worker after process death.
- * Tile-level checkpoints are not persisted yet: an interrupted job restarts from tile 1.
+ * Completed tiles are journaled with the output file so process interruption can resume safely.
  */
 class PhotoUpscaleWorker(
     appContext: Context,
@@ -61,6 +62,13 @@ class PhotoUpscaleWorker(
         var artifact: PhotoProcessingArtifact? = null
         var session: com.thsantz.aiupscalestudio.ai.OnnxModelSession? = null
         var exportCompleted = false
+        var wasCancelled = false
+        val resumeDirectory = File(applicationContext.filesDir, "upscale_jobs/$id")
+        val resumeConfig = PhotoTileResumeConfig(
+            directory = resumeDirectory,
+            sourceFingerprint = sourceFingerprint(input),
+            modelSha256 = assetSha256(),
+        )
         return try {
             stage = "verificação do modelo e escala"
             val asset = PhotoModelCatalog.realEsrganX4Plus
@@ -133,6 +141,7 @@ class PhotoUpscaleWorker(
                 tileEdge = selectedTileEdge,
                 overlap = asset.tileOverlap,
                 inference = OnnxBitmapTileInference(session, asset.tensorSpec),
+                resumeConfig = resumeConfig,
                 onProgress = { progress ->
                     val percent = progress.percent.coerceIn(0, 100)
                     if (percent >= lastLoggedPercent + 10 || percent == 100) {
@@ -257,6 +266,7 @@ class PhotoUpscaleWorker(
                 KEY_OUTPUT_HEIGHT to artifact!!.height
             ))
         } catch (cancelled: CancellationException) {
+            wasCancelled = true
             AppOperationLog.record(applicationContext, "Trabalho cancelado", "workId=$id stage=$stage attempt=$runAttemptCount", cancelled)
             throw cancelled
         } catch (error: Exception) {
@@ -266,8 +276,15 @@ class PhotoUpscaleWorker(
             runCatching { session?.close() }.onFailure {
                 AppOperationLog.record(applicationContext, "Falha ao fechar sessão ONNX", "workId=$id stage=$stage", it)
             }
-            runCatching { artifact?.close() }.onFailure {
-                AppOperationLog.record(applicationContext, "Falha ao remover artefato temporário", "workId=$id", it)
+            if (!wasCancelled) {
+                runCatching { artifact?.close() }.onFailure {
+                    AppOperationLog.record(applicationContext, "Falha ao remover artefato temporário", "workId=$id", it)
+                }
+                runCatching { resumeDirectory.deleteRecursively() }.onFailure {
+                    AppOperationLog.record(applicationContext, "Falha ao limpar dados de retomada", "workId=$id", it)
+                }
+            } else {
+                AppOperationLog.record(applicationContext, "Checkpoint preservado após cancelamento/interrupção", "workId=$id directory=${resumeDirectory.name}")
             }
             if (!exportCompleted) {
                 runCatching { applicationContext.contentResolver.delete(output, null, null) }
@@ -281,6 +298,30 @@ class PhotoUpscaleWorker(
             AppOperationLog.record(applicationContext, "Finalização do worker", "workId=$id stage=$stage exportCompleted=$exportCompleted")
         }
     }
+
+    private fun sourceFingerprint(uri: Uri): String {
+        var size = -1L
+        var modified = -1L
+        runCatching {
+            applicationContext.contentResolver.query(
+                uri,
+                arrayOf(android.provider.OpenableColumns.SIZE, android.provider.DocumentsContract.Document.COLUMN_LAST_MODIFIED),
+                null,
+                null,
+                null
+            )?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    val sizeIndex = cursor.getColumnIndex(android.provider.OpenableColumns.SIZE)
+                    val modifiedIndex = cursor.getColumnIndex(android.provider.DocumentsContract.Document.COLUMN_LAST_MODIFIED)
+                    if (sizeIndex >= 0 && !cursor.isNull(sizeIndex)) size = cursor.getLong(sizeIndex)
+                    if (modifiedIndex >= 0 && !cursor.isNull(modifiedIndex)) modified = cursor.getLong(modifiedIndex)
+                }
+            }
+        }
+        return "${uri}|size=${size}|modified=${modified}"
+    }
+
+    private fun assetSha256(): String = PhotoModelCatalog.realEsrganX4Plus.remote.expectedSha256
 
     private fun formatEta(totalSeconds: Int): String {
         val minutes = totalSeconds / 60
