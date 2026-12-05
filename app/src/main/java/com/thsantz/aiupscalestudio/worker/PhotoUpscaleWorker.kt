@@ -15,12 +15,14 @@ import com.thsantz.aiupscalestudio.ai.PhotoModelCatalog
 import com.thsantz.aiupscalestudio.ai.PhotoModelInstaller
 import com.thsantz.aiupscalestudio.device.AdaptiveTilePolicy
 import com.thsantz.aiupscalestudio.device.ThermalStatusInspector
+import com.thsantz.aiupscalestudio.device.ThermalLevel
 import com.thsantz.aiupscalestudio.media.PhotoProcessingArtifact
 import com.thsantz.aiupscalestudio.media.PhotoTileProcessor
 import com.thsantz.aiupscalestudio.media.TileTiming
 import com.thsantz.aiupscalestudio.diagnostics.AppOperationLog
 import java.io.File
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 
 /**
  * Durable foreground worker for local photo super-resolution.
@@ -122,6 +124,7 @@ class PhotoUpscaleWorker(
                 contentResolver = applicationContext.contentResolver,
                 cacheDirectory = File(applicationContext.cacheDir, "photo_tiles")
             )
+            var lastThermalLevel = thermalLevel
             artifact = processor.process(
                 input = input,
                 scale = scale,
@@ -146,6 +149,32 @@ class PhotoUpscaleWorker(
                         KEY_TOTAL_TILES to progress.totalTiles
                     ))
                     setForegroundAsync(createForegroundInfo(percent, "Processando foto: $percent%"))
+                },
+                onBeforeTile = { completedTiles, totalTiles ->
+                    val currentThermal = ThermalStatusInspector.current(applicationContext)
+                    if (currentThermal != lastThermalLevel) {
+                        AppOperationLog.record(
+                            applicationContext,
+                            "Estado térmico durante upscale",
+                            "from=$lastThermalLevel to=$currentThermal completedTiles=$completedTiles totalTiles=$totalTiles"
+                        )
+                        lastThermalLevel = currentThermal
+                    }
+                    val coolingDelayMs = when (currentThermal) {
+                        ThermalLevel.MODERATE -> 250L
+                        ThermalLevel.SEVERE -> 900L
+                        ThermalLevel.CRITICAL -> 1800L
+                        ThermalLevel.EMERGENCY, ThermalLevel.SHUTDOWN -> 3000L
+                        ThermalLevel.UNKNOWN -> 150L
+                        ThermalLevel.NORMAL, ThermalLevel.LIGHT -> 0L
+                    }
+                    if (coolingDelayMs > 0L) {
+                        setProgressAsync(workDataOf(
+                            KEY_PERCENT to (completedTiles * 100 / totalTiles.coerceAtLeast(1)),
+                            KEY_STATUS to "Ajustando ritmo por temperatura do aparelho"
+                        ))
+                        delay(coolingDelayMs)
+                    }
                 },
                 onTileTiming = { timing: TileTiming ->
                     measuredTiles++
