@@ -77,19 +77,24 @@ class OnnxBitmapTileInference(
             val tensorData = checkNotNull(inputFloats)
             tensorData.clear()
             val planeSize = inputPixelCount
-            for (index in 0 until inputPixelCount) {
-                val color = inputPixels[index]
-                val red = Color.red(color) * spec.inputScale + spec.inputBias
-                val green = Color.green(color) * spec.inputScale + spec.inputBias
-                val blue = Color.blue(color) * spec.inputScale + spec.inputBias
-                if (spec.channelOrder == ModelChannelOrder.RGB) {
-                    tensorData.put(index, red)
-                    tensorData.put(planeSize + index, green)
-                    tensorData.put(planeSize * 2 + index, blue)
-                } else {
-                    tensorData.put(index, blue)
-                    tensorData.put(planeSize + index, green)
-                    tensorData.put(planeSize * 2 + index, red)
+            for (y in 0 until inputHeight) {
+                coroutineContext.ensureActive()
+                val rowOffset = y * inputWidth
+                for (x in 0 until inputWidth) {
+                    val index = rowOffset + x
+                    val color = inputPixels[index]
+                    val red = Color.red(color) * spec.inputScale + spec.inputBias
+                    val green = Color.green(color) * spec.inputScale + spec.inputBias
+                    val blue = Color.blue(color) * spec.inputScale + spec.inputBias
+                    if (spec.channelOrder == ModelChannelOrder.RGB) {
+                        tensorData.put(index, red)
+                        tensorData.put(planeSize + index, green)
+                        tensorData.put(planeSize * 2 + index, blue)
+                    } else {
+                        tensorData.put(index, blue)
+                        tensorData.put(planeSize + index, green)
+                        tensorData.put(planeSize * 2 + index, red)
+                    }
                 }
             }
             tensorData.position(0)
