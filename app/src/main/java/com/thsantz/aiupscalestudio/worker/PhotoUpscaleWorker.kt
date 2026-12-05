@@ -221,12 +221,27 @@ class PhotoUpscaleWorker(
 
             stage = "exportação PNG"
             AppOperationLog.record(applicationContext, "Upscale concluído; iniciando exportação PNG", "${artifact!!.width}x${artifact!!.height}")
+            var lastExportPercent = -1
             setProgress(workDataOf(
-                KEY_PERCENT to 100,
-                KEY_STATUS to "Salvando PNG"
+                KEY_PERCENT to 90,
+                KEY_STATUS to "Exportando PNG • 0%"
             ))
-            setForeground(createForegroundInfo(100, "Salvando imagem PNG…"))
-            processor.exportPng(artifact!!, output).getOrThrow()
+            setForeground(createForegroundInfo(90, "Exportando imagem PNG…"))
+            processor.exportPng(artifact!!, output) { completedRows, totalRows ->
+                val exportPercent = (completedRows * 100 / totalRows.coerceAtLeast(1)).coerceIn(0, 100)
+                if (exportPercent != lastExportPercent) {
+                    lastExportPercent = exportPercent
+                    val overallPercent = 90 + exportPercent / 10
+                    val status = "Exportando PNG • $exportPercent%"
+                    setProgressAsync(workDataOf(
+                        KEY_PERCENT to overallPercent,
+                        KEY_STATUS to status
+                    ))
+                    if (exportPercent == 100 || exportPercent % 5 == 0) {
+                        setForegroundAsync(createForegroundInfo(overallPercent, status))
+                    }
+                }
+            }.getOrThrow()
             exportCompleted = true
             AppOperationLog.record(applicationContext, "Exportação PNG concluída", "output=${artifact!!.width}x${artifact!!.height} uriAuthority=${output.authority ?: "unknown"}")
 
