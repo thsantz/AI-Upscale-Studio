@@ -77,13 +77,15 @@ class PhotoTileProcessor(
 
     suspend fun exportPng(
         artifact: PhotoProcessingArtifact,
-        destination: Uri
+        destination: Uri,
+        onProgress: (completedRows: Int, totalRows: Int) -> Unit = { _, _ -> }
     ): Result<Unit> = ImageExporter.writeRgbaPng(
         resolver = contentResolver,
         rgbaFile = artifact.rgbaFile,
         width = artifact.width,
         height = artifact.height,
-        destination = destination
+        destination = destination,
+        onProgress = onProgress
     )
 }
 
