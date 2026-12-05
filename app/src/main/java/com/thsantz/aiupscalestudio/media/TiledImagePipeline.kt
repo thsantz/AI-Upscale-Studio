@@ -67,7 +67,8 @@ object TiledImagePipeline {
         sink: TileImageSink<T>,
         release: (T) -> Unit = {},
         onProgress: (TileProgress) -> Unit = {},
-        onTileTiming: (TileTiming) -> Unit = {}
+        onTileTiming: (TileTiming) -> Unit = {},
+        onBeforeTile: suspend (completedTiles: Int, totalTiles: Int) -> Unit = { _, _ -> }
     ) {
         require(scale in setOf(2, 4, 8)) { "Escala deve ser 2x, 4x ou 8x." }
         val tiles = ImageTilePlanner.plan(imageWidth, imageHeight, tileEdge, overlap)
