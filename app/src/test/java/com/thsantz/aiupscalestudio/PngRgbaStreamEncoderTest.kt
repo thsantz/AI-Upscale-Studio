@@ -26,7 +26,11 @@ class PngRgbaStreamEncoderTest {
         try {
             input.writeBytes(rgba)
             val output = ByteArrayOutputStream()
-            PngRgbaStreamEncoder.encode(input, 2, 2, output)
+            val progress = mutableListOf<Pair<Int, Int>>()
+            PngRgbaStreamEncoder.encode(input, 2, 2, output) { completed, total ->
+                progress += completed to total
+            }
+            assertEquals(listOf(1 to 2, 2 to 2), progress)
 
             val png = DataInputStream(ByteArrayInputStream(output.toByteArray()))
             val signature = ByteArray(8).also(png::readFully)
