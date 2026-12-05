@@ -364,32 +364,51 @@ private fun StudioHome() {
                                 )
                                 val sessionReadyNs = android.os.SystemClock.elapsedRealtimeNanos()
                                 session = openedSession
-                                val sourceBitmap = Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888)
+                                // A first pass warms up the provider; three identical passes provide
+                                // a more useful median than timing a single tiny 16x16 tensor.
+                                val sourceBitmap = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888)
                                 inputBitmap = sourceBitmap
-                                val pixels = IntArray(16 * 16) { index ->
-                                    val x = index % 16
-                                    val y = index / 16
-                                    Color.rgb(x * 16, y * 16, (x + y) * 8)
+                                val pixels = IntArray(64 * 64) { index ->
+                                    val x = index % 64
+                                    val y = index / 64
+                                    Color.rgb((x * 4).coerceAtMost(255), (y * 4).coerceAtMost(255), ((x + y) * 2).coerceAtMost(255))
                                 }
-                                sourceBitmap.setPixels(pixels, 0, 16, 0, 0, 16, 16)
-                                val inferenceStartedNs = android.os.SystemClock.elapsedRealtimeNanos()
-                                val resultBitmap = OnnxBitmapTileInference(openedSession, modelAsset.tensorSpec)
-                                    .upscale(sourceBitmap, 4)
-                                val inferenceFinishedNs = android.os.SystemClock.elapsedRealtimeNanos()
-                                outputBitmap = resultBitmap
-                                check(resultBitmap.width == 64 && resultBitmap.height == 64) {
-                                    "O modelo retornou dimensões inesperadas."
+                                sourceBitmap.setPixels(pixels, 0, 64, 0, 0, 64, 64)
+                                val inference = OnnxBitmapTileInference(openedSession, modelAsset.tensorSpec)
+                                val warmupStartedNs = android.os.SystemClock.elapsedRealtimeNanos()
+                                outputBitmap = inference.upscale(sourceBitmap, 4)
+                                val warmupFinishedNs = android.os.SystemClock.elapsedRealtimeNanos()
+                                check(outputBitmap?.width == 256 && outputBitmap?.height == 256) {
+                                    "O modelo retornou dimensões inesperadas no aquecimento."
+                                }
+                                outputBitmap?.recycle()
+                                outputBitmap = null
+
+                                val measuredRunsMs = mutableListOf<Long>()
+                                repeat(3) {
+                                    val inferenceStartedNs = android.os.SystemClock.elapsedRealtimeNanos()
+                                    val measuredOutput = inference.upscale(sourceBitmap, 4)
+                                    val inferenceFinishedNs = android.os.SystemClock.elapsedRealtimeNanos()
+                                    outputBitmap = measuredOutput
+                                    check(measuredOutput.width == 256 && measuredOutput.height == 256) {
+                                        "O modelo retornou dimensões inesperadas no benchmark."
+                                    }
+                                    measuredRunsMs += (inferenceFinishedNs - inferenceStartedNs) / 1_000_000L
+                                    measuredOutput.recycle()
+                                    outputBitmap = null
                                 }
                                 val backend = openedSession.requestedBackend.name
                                 val fallback = openedSession.fallbackReason?.let { " • fallback: $it" } ?: ""
                                 val modelOpenMs = (sessionReadyNs - sessionStartedNs) / 1_000_000L
-                                val smokeInferenceMs = (inferenceFinishedNs - inferenceStartedNs) / 1_000_000L
-                                val totalSmokeMs = (inferenceFinishedNs - benchmarkStartedNs) / 1_000_000L
-                                modelStatus = "Teste de IA concluído: 16×16 → 64×64 • $backend • sessão ${modelOpenMs} ms • teste ${smokeInferenceMs} ms$fallback"
+                                val warmupMs = (warmupFinishedNs - warmupStartedNs) / 1_000_000L
+                                val medianInferenceMs = measuredRunsMs.sorted()[1]
+                                val averageInferenceMs = measuredRunsMs.average().toLong()
+                                val totalSmokeMs = (android.os.SystemClock.elapsedRealtimeNanos() - benchmarkStartedNs) / 1_000_000L
+                                modelStatus = "IA aprovada: 64×64 → 256×256 • $backend • mediana ${medianInferenceMs} ms$fallback"
                                 AppOperationLog.record(
                                     context,
-                                    "Teste ONNX aprovado",
-                                    "input=16x16 output=${resultBitmap.width}x${resultBitmap.height} backend=$backend threads=${openedSession.intraOpThreads} session_open_ms=$modelOpenMs smoke_inference_ms=$smokeInferenceMs total_smoke_ms=$totalSmokeMs fallback=${openedSession.fallbackReason ?: "none"}; atenção: teste sintético 16x16, não representa benchmark de foto real"
+                                    "Benchmark ONNX concluído",
+                                    "input=64x64 output=256x256 warmup_ms=$warmupMs runs_ms=${measuredRunsMs.joinToString(",")} median_ms=$medianInferenceMs average_ms=$averageInferenceMs backend=$backend threads=${openedSession.intraOpThreads} session_open_ms=$modelOpenMs total_benchmark_ms=$totalSmokeMs fallback=${openedSession.fallbackReason ?: "none"}; benchmark sintético local, não equivale ao tempo de uma foto completa"
                                 )
                             } catch (cancelled: CancellationException) {
                                 throw cancelled
