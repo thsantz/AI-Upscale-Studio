@@ -32,14 +32,22 @@ class PhotoUpscaleWorker(
 
     override suspend fun doWork(): Result {
         val input = inputData.getString(KEY_INPUT_URI)?.let(Uri::parse)
-            ?: return Result.failure(workDataOf(KEY_ERROR to "Imagem de entrada ausente."))
+            ?: run {
+                AppOperationLog.record(applicationContext, "Falha de validação do trabalho", "URI de entrada ausente; workId=$id")
+                return Result.failure(workDataOf(KEY_ERROR to "Imagem de entrada ausente."))
+            }
         val output = inputData.getString(KEY_OUTPUT_URI)?.let(Uri::parse)
-            ?: return Result.failure(workDataOf(KEY_ERROR to "Destino de saída ausente."))
+            ?: run {
+                AppOperationLog.record(applicationContext, "Falha de validação do trabalho", "URI de destino ausente; workId=$id")
+                return Result.failure(workDataOf(KEY_ERROR to "Destino de saída ausente."))
+            }
         val scale = inputData.getInt(KEY_SCALE, DEFAULT_SCALE)
         if (scale !in setOf(2, 4, 8)) {
+            AppOperationLog.record(applicationContext, "Falha de validação do trabalho", "Escala inválida: $scale; workId=$id")
             return Result.failure(workDataOf(KEY_ERROR to "Escala inválida."))
         }
 
+        var stage = "validação inicial"
         AppOperationLog.record(applicationContext, "Trabalho de upscale iniciado", "workId=$id attempt=$runAttemptCount scale=$scale inputAuthority=${input.authority ?: "unknown"} outputAuthority=${output.authority ?: "unknown"}")
         createNotificationChannel()
         setForeground(createForegroundInfo(0, "Preparando processamento…"))
@@ -49,6 +57,7 @@ class PhotoUpscaleWorker(
         var session: com.thsantz.aiupscalestudio.ai.OnnxModelSession? = null
         var exportCompleted = false
         return try {
+            stage = "verificação do modelo e escala"
             val asset = PhotoModelCatalog.realEsrganX4Plus
             require(scale == 4) {
                 "O modelo fotográfico instalado atualmente suporta apenas saída 4x."
@@ -60,13 +69,17 @@ class PhotoUpscaleWorker(
                 "RAM disponível insuficiente. Libere pelo menos 1,5 GB e tente novamente."
             }
 
+            stage = "abertura da sessão ONNX"
             val modelDirectory = File(applicationContext.filesDir, "ai_models")
-            AppOperationLog.record(applicationContext, "Carregando modelo ONNX", "model=${asset.descriptor.id}")
+            AppOperationLog.record(applicationContext, "Carregando modelo ONNX", "model=${asset.descriptor.id} version=${asset.descriptor.version} expectedSha256=${asset.remote.expectedSha256}")
             session = PhotoModelInstaller.installAndOpen(
                 asset = asset,
                 privateModelsDirectory = modelDirectory,
                 onProgress = { progress ->
                     val percent = progress.fraction?.let { (it * 100).toInt().coerceIn(0, 100) } ?: 0
+                    if (percent == 0 || percent == 100 || percent % 25 == 0) {
+                        AppOperationLog.record(applicationContext, "Download/verificação do modelo", "percent=$percent downloadedBytes=${progress.downloadedBytes} totalBytes=${progress.totalBytes ?: -1}")
+                    }
                     setProgressAsync(workDataOf(
                         KEY_PERCENT to percent,
                         KEY_STATUS to "Baixando modelo",
@@ -75,8 +88,13 @@ class PhotoUpscaleWorker(
                 }
             )
 
-            AppOperationLog.record(applicationContext, "Modelo ONNX pronto", "backend=${session?.requestedBackend} fallback=${session?.fallbackReason ?: "none"} threads=${session?.intraOpThreads}")
-            AppOperationLog.record(applicationContext, "Iniciando pipeline de tiles", "tileEdge=${asset.recommendedTileEdge} overlap=${asset.tileOverlap}")
+            AppOperationLog.record(
+                applicationContext,
+                "Modelo ONNX pronto",
+                "backend=${session?.requestedBackend} fallback=${session?.fallbackReason ?: "none"} threads=${session?.intraOpThreads} inputs=${session?.inputNames?.joinToString()} outputs=${session?.outputNames?.joinToString()} tensorInput=${asset.tensorSpec.inputName} tensorOutput=${asset.tensorSpec.outputName} scale=${asset.tensorSpec.scaleFactor}x"
+            )
+            stage = "processamento por blocos"
+            AppOperationLog.record(applicationContext, "Iniciando pipeline de tiles", "tileEdge=${asset.recommendedTileEdge} overlap=${asset.tileOverlap} inputUriAuthority=${input.authority ?: "unknown"}")
             var lastLoggedPercent = -10
             val processor = PhotoTileProcessor(
                 contentResolver = applicationContext.contentResolver,
@@ -104,6 +122,7 @@ class PhotoUpscaleWorker(
                 }
             )
 
+            stage = "exportação PNG"
             AppOperationLog.record(applicationContext, "Upscale concluído; iniciando exportação PNG", "${artifact!!.width}x${artifact!!.height}")
             setProgress(workDataOf(
                 KEY_PERCENT to 100,
@@ -126,19 +145,28 @@ class PhotoUpscaleWorker(
                 KEY_OUTPUT_HEIGHT to artifact!!.height
             ))
         } catch (cancelled: CancellationException) {
-            AppOperationLog.record(applicationContext, "Trabalho cancelado", "workId=$id", cancelled)
+            AppOperationLog.record(applicationContext, "Trabalho cancelado", "workId=$id stage=$stage attempt=$runAttemptCount", cancelled)
             throw cancelled
         } catch (error: Exception) {
-            AppOperationLog.record(applicationContext, "Falha no trabalho de upscale", "workId=$id", error)
+            AppOperationLog.record(applicationContext, "Falha no trabalho de upscale", "workId=$id stage=$stage attempt=$runAttemptCount", error)
             Result.failure(workDataOf(KEY_ERROR to (error.message ?: "Falha no processamento da foto.")))
         } finally {
-            runCatching { session?.close() }
-            artifact?.close()
-            if (!exportCompleted) {
-                val deleted = runCatching { applicationContext.contentResolver.delete(output, null, null) }.getOrDefault(0)
-                AppOperationLog.record(applicationContext, "Limpeza do destino após falha/cancelamento", "deletedRows=$deleted")
+            runCatching { session?.close() }.onFailure {
+                AppOperationLog.record(applicationContext, "Falha ao fechar sessão ONNX", "workId=$id stage=$stage", it)
             }
-            AppOperationLog.record(applicationContext, "Finalização do worker", "workId=$id exportCompleted=$exportCompleted")
+            runCatching { artifact?.close() }.onFailure {
+                AppOperationLog.record(applicationContext, "Falha ao remover artefato temporário", "workId=$id", it)
+            }
+            if (!exportCompleted) {
+                runCatching { applicationContext.contentResolver.delete(output, null, null) }
+                    .onSuccess { deleted ->
+                        AppOperationLog.record(applicationContext, "Limpeza do destino após falha/cancelamento", "deletedRows=$deleted")
+                    }
+                    .onFailure { error ->
+                        AppOperationLog.record(applicationContext, "Falha ao limpar destino parcial", "workId=$id outputAuthority=${output.authority ?: "unknown"}", error)
+                    }
+            }
+            AppOperationLog.record(applicationContext, "Finalização do worker", "workId=$id stage=$stage exportCompleted=$exportCompleted")
         }
     }
 
