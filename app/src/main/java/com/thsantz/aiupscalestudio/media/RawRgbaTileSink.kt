@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
+import android.os.StatFs
 import java.io.IOException
 import java.io.RandomAccessFile
 import java.nio.ByteBuffer
@@ -45,6 +46,17 @@ class RawRgbaTileSink(
         )
         if (!cacheDirectory.exists() && !cacheDirectory.mkdirs()) {
             throw IOException("Não foi possível criar a pasta temporária.")
+        }
+        val availableBytes = StatFs(cacheDirectory.absolutePath).availableBytes
+        val requiredBytes = try {
+            OutputStoragePolicy.requiredAvailableBytes(byteCount)
+        } catch (failure: ArithmeticException) {
+            throw IOException("A imagem exige um arquivo temporário grande demais.", failure)
+        }
+        if (!OutputStoragePolicy.hasCapacity(availableBytes, byteCount)) {
+            val availableMb = availableBytes / (1024L * 1024L)
+            val requiredMb = requiredBytes / (1024L * 1024L)
+            throw IOException("Espaço insuficiente para processar esta imagem: disponíveis ${availableMb} MB; necessários aproximadamente ${requiredMb} MB incluindo reserva de segurança.")
         }
         val file = File.createTempFile(FILE_PREFIX, FILE_SUFFIX, cacheDirectory)
         try {
