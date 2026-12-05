@@ -52,20 +52,24 @@ class RawRgbaTileSink(
         if (!cacheDirectory.exists() && !cacheDirectory.mkdirs()) {
             throw IOException("Não foi possível criar a pasta temporária.")
         }
-        val availableBytes = StatFs(cacheDirectory.absolutePath).availableBytes
-        val requiredBytes = try {
-            OutputStoragePolicy.requiredAvailableBytes(byteCount)
-        } catch (failure: ArithmeticException) {
-            throw IOException("A imagem exige um arquivo temporário grande demais.", failure)
-        }
-        if (!OutputStoragePolicy.hasCapacity(availableBytes, byteCount)) {
-            val availableMb = availableBytes / (1024L * 1024L)
-            val requiredMb = requiredBytes / (1024L * 1024L)
-            throw IOException("Espaço insuficiente para processar esta imagem: disponíveis ${availableMb} MB; necessários aproximadamente ${requiredMb} MB incluindo reserva de segurança.")
-        }
         val requestedFile = resumeFile
+        val reusableOutput = requestedFile != null &&
+            requestedFile.isFile && requestedFile.length() == byteCount
+        if (!reusableOutput) {
+            val availableBytes = StatFs(cacheDirectory.absolutePath).availableBytes
+            val requiredBytes = try {
+                OutputStoragePolicy.requiredAvailableBytes(byteCount)
+            } catch (failure: ArithmeticException) {
+                throw IOException("A imagem exige um arquivo temporário grande demais.", failure)
+            }
+            if (!OutputStoragePolicy.hasCapacity(availableBytes, byteCount)) {
+                val availableMb = availableBytes / (1024L * 1024L)
+                val requiredMb = requiredBytes / (1024L * 1024L)
+                throw IOException("Espaço insuficiente para processar esta imagem: disponíveis ${availableMb} MB; necessários aproximadamente ${requiredMb} MB incluindo reserva de segurança.")
+            }
+        }
         val file = if (requestedFile != null) {
-            if (requestedFile.exists() && requestedFile.length() != byteCount && !requestedFile.delete()) {
+            if (requestedFile.exists() && !reusableOutput && !requestedFile.delete()) {
                 throw IOException("Não foi possível descartar o arquivo temporário incompatível.")
             }
             requestedFile
