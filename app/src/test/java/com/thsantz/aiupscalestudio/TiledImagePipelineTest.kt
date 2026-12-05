@@ -214,6 +214,43 @@ class TiledImagePipelineTest {
         assertTrue(decodedReleased)
     }
 
+
+    @Test
+    fun reportsNonNegativePerTileStageTimings() = runBlocking {
+        val timings = mutableListOf<com.thsantz.aiupscalestudio.media.TileTiming>()
+        TiledImagePipeline.process(
+            imageWidth = 96,
+            imageHeight = 64,
+            scale = 2,
+            tileEdge = 48,
+            overlap = 8,
+            source = object : TileImageSource<Int> {
+                override suspend fun read(rect: ImageRect) = rect.width * rect.height
+            },
+            inference = object : TileInference<Int> {
+                override suspend fun upscale(tile: Int, scale: Int) = tile * scale
+            },
+            cropper = object : TileCropper<Int> {
+                override fun crop(tile: Int, left: Int, top: Int, right: Int, bottom: Int) = tile
+            },
+            sink = object : TileImageSink<Int> {
+                override suspend fun begin(width: Int, height: Int) = Unit
+                override suspend fun writeCore(tile: Int, outputLeft: Int, outputTop: Int) = Unit
+                override suspend fun finish() = Unit
+                override suspend fun abort() = Unit
+            },
+            onTileTiming = { timings += it }
+        )
+
+        assertTrue(timings.isNotEmpty())
+        timings.forEach { timing ->
+            assertTrue(timing.readNanos >= 0)
+            assertTrue(timing.inferenceNanos >= 0)
+            assertTrue(timing.cropNanos >= 0)
+            assertTrue(timing.writeNanos >= 0)
+        }
+    }
+
     @Test
     fun repeatedReleaseExceptionDoesNotTriggerSelfSuppression() = runBlocking {
         val decoded = Any()
