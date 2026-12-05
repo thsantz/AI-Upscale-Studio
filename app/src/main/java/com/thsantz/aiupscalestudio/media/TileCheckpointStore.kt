@@ -5,6 +5,8 @@ import java.io.DataOutputStream
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
 
 /**
@@ -125,22 +127,29 @@ class TileCheckpointStore(
         val temporary = File.createTempFile("tile-checkpoint-", ".tmp", directory)
         try {
             FileOutputStream(temporary).use { stream ->
-                DataOutputStream(stream).use { output ->
-                    output.writeInt(MAGIC)
-                    output.writeInt(VERSION)
-                    output.writeUTF(identityHash)
-                    output.writeInt(tileCount)
-                    output.writeInt(bits.size)
-                    output.write(bits)
-                    output.flush()
-                    stream.fd.sync()
-                }
+                val output = DataOutputStream(stream)
+                output.writeInt(MAGIC)
+                output.writeInt(VERSION)
+                output.writeUTF(identityHash)
+                output.writeInt(tileCount)
+                output.writeInt(bits.size)
+                output.write(bits)
+                output.flush()
+                stream.fd.sync()
             }
-            if (checkpointFile.exists() && !checkpointFile.delete()) {
-                throw java.io.IOException("Não foi possível substituir o checkpoint anterior.")
-            }
-            if (!temporary.renameTo(checkpointFile)) {
-                throw java.io.IOException("Não foi possível ativar o checkpoint atualizado.")
+            try {
+                Files.move(
+                    temporary.toPath(),
+                    checkpointFile.toPath(),
+                    StandardCopyOption.ATOMIC_MOVE,
+                    StandardCopyOption.REPLACE_EXISTING
+                )
+            } catch (atomicFailure: java.nio.file.AtomicMoveNotSupportedException) {
+                Files.move(
+                    temporary.toPath(),
+                    checkpointFile.toPath(),
+                    StandardCopyOption.REPLACE_EXISTING
+                )
             }
         } finally {
             temporary.delete()
