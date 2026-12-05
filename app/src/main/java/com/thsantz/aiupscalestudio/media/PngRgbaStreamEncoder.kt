@@ -34,7 +34,8 @@ object PngRgbaStreamEncoder {
         width: Int,
         height: Int,
         destination: OutputStream,
-        compressionLevel: Int = Deflater.BEST_SPEED
+        compressionLevel: Int = Deflater.BEST_SPEED,
+        onProgress: (completedRows: Int, totalRows: Int) -> Unit = { _, _ -> }
     ) = withContext(Dispatchers.IO) {
         require(width > 0 && height > 0) { "Dimensões PNG inválidas." }
         require(compressionLevel in Deflater.DEFAULT_COMPRESSION..Deflater.BEST_COMPRESSION ||
@@ -64,7 +65,7 @@ object PngRgbaStreamEncoder {
         val compressed = ByteArray(COMPRESSION_BUFFER_SIZE)
         try {
             FileInputStream(rgbaFile).use { input ->
-                repeat(height) {
+                repeat(height) { rowIndex ->
                     currentCoroutineContext().ensureActive()
                     row[0] = 0 // PNG filter: None
                     var offset = 1
@@ -84,6 +85,7 @@ object PngRgbaStreamEncoder {
                             throw IOException("Falha ao comprimir uma linha PNG.")
                         }
                     }
+                    onProgress(rowIndex + 1, height)
                 }
                 if (input.read() != -1) throw IOException("O arquivo RGBA contém dados extras.")
             }
