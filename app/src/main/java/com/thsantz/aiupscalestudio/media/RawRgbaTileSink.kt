@@ -2,6 +2,8 @@ package com.thsantz.aiupscalestudio.media
 
 import android.graphics.Bitmap
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import java.io.File
 import android.os.StatFs
@@ -91,9 +93,13 @@ class RawRgbaTileSink(
                 "O tile ultrapassa os limites da imagem de saída."
             }
 
+            val rowBytes = Math.multiplyExact(tile.width, BYTES_PER_PIXEL)
             ensureRowCapacity(tile.width)
-            val rowBuffer = ByteBuffer.wrap(rgbaRow, 0, tile.width * BYTES_PER_PIXEL)
+            val rowBuffer = ByteBuffer.wrap(rgbaRow, 0, rowBytes)
             for (row in 0 until tile.height) {
+                // A large tile can contain many rows; observe cancellation during the write,
+                // not only after the entire tile has reached disk.
+                currentCoroutineContext().ensureActive()
                 tile.getPixels(pixelRow, 0, tile.width, 0, row, tile.width, 1)
                 var byteIndex = 0
                 for (column in 0 until tile.width) {
@@ -105,11 +111,12 @@ class RawRgbaTileSink(
                 }
 
                 rowBuffer.position(0)
-                rowBuffer.limit(tile.width * BYTES_PER_PIXEL)
+                rowBuffer.limit(rowBytes)
                 val pixelOffset = (outputTop.toLong() + row) * outputWidth + outputLeft
                 val byteOffset = Math.multiplyExact(pixelOffset, BYTES_PER_PIXEL.toLong())
                 var written = 0L
                 while (rowBuffer.hasRemaining()) {
+                    currentCoroutineContext().ensureActive()
                     val count = fileChannel.write(rowBuffer, byteOffset + written)
                     if (count <= 0) throw IOException("Não foi possível gravar a linha RGBA.")
                     written += count
