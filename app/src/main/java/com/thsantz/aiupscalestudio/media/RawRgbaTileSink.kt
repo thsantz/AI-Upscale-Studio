@@ -20,7 +20,8 @@ import java.nio.channels.FileChannel
 class RawRgbaTileSink(
     private val cacheDirectory: File,
     private val resumeFile: File? = null,
-    private val preserveOnAbort: Boolean = false
+    private val preserveOnAbort: Boolean = false,
+    private val durableCommits: Boolean = false
 ) : TileImageSink<Bitmap> {
 
     @Volatile
@@ -144,7 +145,8 @@ class RawRgbaTileSink(
     /** Makes all bytes from the just-written tile durable before journal update. */
     override suspend fun commitTile() = withContext(Dispatchers.IO) {
         check(!finished) { "O destino já foi finalizado." }
-        checkNotNull(output) { "O destino não foi inicializado." }.fd.sync()
+        val handle = checkNotNull(output) { "O destino não foi inicializado." }
+        if (durableCommits) handle.fd.sync()
     }
 
     override suspend fun finish() = withContext(Dispatchers.IO) {
