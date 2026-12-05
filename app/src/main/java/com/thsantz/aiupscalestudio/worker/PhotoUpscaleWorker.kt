@@ -125,6 +125,7 @@ class PhotoUpscaleWorker(
                 cacheDirectory = File(applicationContext.cacheDir, "photo_tiles")
             )
             var lastThermalLevel = thermalLevel
+            val processingStartedAt = android.os.SystemClock.elapsedRealtime()
             artifact = processor.process(
                 input = input,
                 scale = scale,
@@ -142,13 +143,27 @@ class PhotoUpscaleWorker(
                             "percent=$percent tiles=${progress.completedTiles}/${progress.totalTiles} avgReadMs=${readTotalNanos / count / 1_000_000} avgInferenceMs=${inferenceTotalNanos / count / 1_000_000} avgCropMs=${cropTotalNanos / count / 1_000_000} avgWriteMs=${writeTotalNanos / count / 1_000_000}"
                         )
                     }
+                    val remainingTiles = (progress.totalTiles - progress.completedTiles).coerceAtLeast(0)
+                    val elapsedMs = (android.os.SystemClock.elapsedRealtime() - processingStartedAt).coerceAtLeast(0L)
+                    val etaSeconds = if (progress.completedTiles > 0) {
+                        ((elapsedMs.toDouble() / progress.completedTiles) * remainingTiles / 1000.0)
+                            .toLong().coerceAtLeast(0L).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+                    } else {
+                        0
+                    }
+                    val status = if (remainingTiles > 0 && progress.completedTiles > 0) {
+                        "Processando imagem • faltam ~${formatEta(etaSeconds)}"
+                    } else {
+                        "Finalizando imagem…"
+                    }
                     setProgressAsync(workDataOf(
                         KEY_PERCENT to percent,
-                        KEY_STATUS to "Processando imagem",
+                        KEY_STATUS to status,
                         KEY_COMPLETED_TILES to progress.completedTiles,
-                        KEY_TOTAL_TILES to progress.totalTiles
+                        KEY_TOTAL_TILES to progress.totalTiles,
+                        KEY_ETA_SECONDS to etaSeconds
                     ))
-                    setForegroundAsync(createForegroundInfo(percent, "Processando foto: $percent%"))
+                    setForegroundAsync(createForegroundInfo(percent, "$status ($percent%)"))
                 },
                 onBeforeTile = { completedTiles, totalTiles ->
                     val currentThermal = ThermalStatusInspector.current(applicationContext)
@@ -233,6 +248,12 @@ class PhotoUpscaleWorker(
         }
     }
 
+    private fun formatEta(totalSeconds: Int): String {
+        val minutes = totalSeconds / 60
+        val seconds = totalSeconds % 60
+        return if (minutes > 0) "${minutes}min ${seconds}s" else "${seconds}s"
+    }
+
     private fun createNotificationChannel() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val manager = applicationContext.getSystemService(NotificationManager::class.java)
@@ -268,6 +289,7 @@ class PhotoUpscaleWorker(
         const val KEY_STATUS = "progress_status"
         const val KEY_COMPLETED_TILES = "completed_tiles"
         const val KEY_TOTAL_TILES = "total_tiles"
+        const val KEY_ETA_SECONDS = "eta_seconds"
         const val KEY_DOWNLOADED = "model_downloaded_bytes"
         const val KEY_OUTPUT_WIDTH = "output_width"
         const val KEY_OUTPUT_HEIGHT = "output_height"
