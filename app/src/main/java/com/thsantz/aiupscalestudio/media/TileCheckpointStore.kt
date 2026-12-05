@@ -1,0 +1,158 @@
+package com.thsantz.aiupscalestudio.media
+
+import java.io.DataInputStream
+import java.io.DataOutputStream
+import java.io.File
+import java.io.FileInputStream
+import java.io.FileOutputStream
+import java.security.MessageDigest
+
+/**
+ * Atomic, versioned tile-completion journal.
+ *
+ * The caller must durably flush the corresponding output region BEFORE calling
+ * [markCompleted]. This class deliberately does not claim to resume a pipeline by
+ * itself; it stores only the journal needed by a checkpoint-aware sink/worker.
+ */
+class TileCheckpointStore(
+    private val directory: File,
+    identity: Identity,
+    private val tileCount: Int
+) {
+    data class Identity(
+        val sourceFingerprint: String,
+        val modelSha256: String,
+        val scale: Int,
+        val imageWidth: Int,
+        val imageHeight: Int,
+        val tileEdge: Int,
+        val overlap: Int
+    ) {
+        init {
+            require(sourceFingerprint.isNotBlank())
+            require(modelSha256.matches(Regex("[a-fA-F0-9]{64}")))
+            require(scale in setOf(2, 4, 8))
+            require(imageWidth > 0 && imageHeight > 0)
+            require(tileEdge >= 64 && overlap >= 0 && overlap < tileEdge / 2)
+        }
+
+        internal fun stableKey(): String = listOf(
+            sourceFingerprint,
+            modelSha256.lowercase(),
+            scale.toString(),
+            imageWidth.toString(),
+            imageHeight.toString(),
+            tileEdge.toString(),
+            overlap.toString()
+        ).joinToString("|")
+    }
+
+    private val identityHash = sha256(identity.stableKey())
+    private val checkpointFile = File(directory, "tile-$identityHash.chk")
+    private val completed = BooleanArray(tileCount)
+
+    init {
+        require(tileCount > 0)
+    }
+
+    @Synchronized
+    fun load(): Int {
+        if (!checkpointFile.isFile) return 0
+        return try {
+            DataInputStream(FileInputStream(checkpointFile)).use { input ->
+                require(input.readInt() == MAGIC)
+                require(input.readInt() == VERSION)
+                require(input.readUTF() == identityHash)
+                require(input.readInt() == tileCount)
+                val byteCount = input.readInt()
+                require(byteCount == (tileCount + 7) / 8)
+                val bits = ByteArray(byteCount)
+                input.readFully(bits)
+                require(input.read() == -1) { "Dados extras no checkpoint." }
+                for (index in 0 until tileCount) {
+                    completed[index] = (bits[index / 8].toInt() and (1 shl (index % 8))) != 0
+                }
+                completed.count { it }
+            }
+        } catch (_: Exception) {
+            completed.fill(false)
+            0
+        }
+    }
+
+    /**
+     * Call only after the tile pixels have been flushed successfully to the output file.
+     * Repeated calls for the same tile are safe and idempotent.
+     */
+    @Synchronized
+    fun markCompleted(tileIndex: Int): Int {
+        require(tileIndex in 0 until tileCount)
+        if (completed[tileIndex]) return completed.count { it }
+        completed[tileIndex] = true
+        try {
+            persistAtomically()
+        } catch (failure: Exception) {
+            completed[tileIndex] = false
+            throw failure
+        }
+        return completed.count { it }
+    }
+
+    @Synchronized
+    fun isCompleted(tileIndex: Int): Boolean {
+        require(tileIndex in 0 until tileCount)
+        return completed[tileIndex]
+    }
+
+    @Synchronized
+    fun completedCount(): Int = completed.count { it }
+
+    @Synchronized
+    fun clear(): Boolean {
+        completed.fill(false)
+        return !checkpointFile.exists() || checkpointFile.delete()
+    }
+
+    private fun persistAtomically() {
+        if (!directory.exists() && !directory.mkdirs()) {
+            throw java.io.IOException("Não foi possível criar a pasta de checkpoints.")
+        }
+        val bits = ByteArray((tileCount + 7) / 8)
+        for (index in 0 until tileCount) {
+            if (completed[index]) bits[index / 8] =
+                (bits[index / 8].toInt() or (1 shl (index % 8))).toByte()
+        }
+        val temporary = File.createTempFile("tile-checkpoint-", ".tmp", directory)
+        try {
+            FileOutputStream(temporary).use { stream ->
+                DataOutputStream(stream).use { output ->
+                    output.writeInt(MAGIC)
+                    output.writeInt(VERSION)
+                    output.writeUTF(identityHash)
+                    output.writeInt(tileCount)
+                    output.writeInt(bits.size)
+                    output.write(bits)
+                    output.flush()
+                    stream.fd.sync()
+                }
+            }
+            if (checkpointFile.exists() && !checkpointFile.delete()) {
+                throw java.io.IOException("Não foi possível substituir o checkpoint anterior.")
+            }
+            if (!temporary.renameTo(checkpointFile)) {
+                throw java.io.IOException("Não foi possível ativar o checkpoint atualizado.")
+            }
+        } finally {
+            temporary.delete()
+        }
+    }
+
+    private fun sha256(value: String): String = MessageDigest.getInstance("SHA-256")
+        .digest(value.toByteArray(Charsets.UTF_8))
+        .joinToString("") { "%02x".format(it) }
+
+    companion object {
+        private const val MAGIC = 0x41555043 // AUPC
+        private const val VERSION = 1
+    }
+}
