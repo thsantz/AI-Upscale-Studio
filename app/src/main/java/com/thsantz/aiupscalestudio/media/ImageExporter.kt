@@ -3,6 +3,7 @@ package com.thsantz.aiupscalestudio.media
 import android.content.ContentResolver
 import android.graphics.Bitmap
 import android.net.Uri
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -26,7 +27,7 @@ object ImageExporter {
         format: ImageOutputFormat = ImageOutputFormat.PNG,
         quality: Int = 95
     ): Result<Unit> = withContext(Dispatchers.IO) {
-        runCatching {
+        try {
             require(!bitmap.isRecycled) { "A imagem de saída já foi liberada." }
             require(quality in 0..100) { "Qualidade deve estar entre 0 e 100." }
             val output = resolver.openOutputStream(destination, "w")
@@ -36,6 +37,11 @@ object ImageExporter {
                 if (!encoded) throw IllegalStateException("O Android não conseguiu codificar a imagem.")
                 stream.flush()
             }
+            Result.success(Unit)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            Result.failure(failure)
         }
     }
 
@@ -51,7 +57,7 @@ object ImageExporter {
         destination: Uri,
         onProgress: (completedRows: Int, totalRows: Int) -> Unit = { _, _ -> }
     ): Result<Unit> = withContext(Dispatchers.IO) {
-        runCatching {
+        try {
             val output = resolver.openOutputStream(destination, "w")
                 ?: throw IllegalStateException("Não foi possível abrir o destino para gravação.")
             output.use { stream ->
@@ -63,6 +69,11 @@ object ImageExporter {
                     onProgress = onProgress
                 )
             }
+            Result.success(Unit)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            Result.failure(failure)
         }
     }
 }
