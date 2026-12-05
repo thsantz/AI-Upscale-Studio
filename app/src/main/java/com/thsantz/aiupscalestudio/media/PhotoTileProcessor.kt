@@ -49,13 +49,26 @@ class PhotoTileProcessor(
                     overlap = overlap
                 ),
                 tileCount = tilePlan.size
-            ).also { it.load() }
+            )
+        }
+        val resumeOutput = resumeConfig?.let { File(it.directory, "upscale-output.rgba") }
+        if (checkpointStore != null) {
+            val expectedBytes = Math.multiplyExact(
+                Math.multiplyExact(source.width.toLong() * scale, source.height.toLong() * scale),
+                4L
+            )
+            if (resumeOutput?.isFile != true || resumeOutput.length() != expectedBytes) {
+                if (!checkpointStore.clear()) throw IOException("Não foi possível invalidar checkpoints sem saída íntegra.")
+            } else {
+                checkpointStore.load()
+            }
         }
         val sink = if (resumeConfig != null) {
             RawRgbaTileSink(
                 cacheDirectory = resumeConfig.directory,
                 resumeFile = File(resumeConfig.directory, "upscale-output.rgba"),
-                preserveOnAbort = true
+                preserveOnAbort = true,
+                durableCommits = true
             )
         } else {
             RawRgbaTileSink(cacheDirectory)
