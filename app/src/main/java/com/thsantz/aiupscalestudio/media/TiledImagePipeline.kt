@@ -10,6 +10,13 @@ data class TileProgress(
     val percent: Int
 )
 
+data class TileTiming(
+    val readNanos: Long,
+    val inferenceNanos: Long,
+    val cropNanos: Long,
+    val writeNanos: Long
+)
+
 interface TileImageSource<T> {
     suspend fun read(rect: ImageRect): T
 }
@@ -59,7 +66,8 @@ object TiledImagePipeline {
         cropper: TileCropper<T>,
         sink: TileImageSink<T>,
         release: (T) -> Unit = {},
-        onProgress: (TileProgress) -> Unit = {}
+        onProgress: (TileProgress) -> Unit = {},
+        onTileTiming: (TileTiming) -> Unit = {}
     ) {
         require(scale in setOf(2, 4, 8)) { "Escala deve ser 2x, 4x ou 8x." }
         val tiles = ImageTilePlanner.plan(imageWidth, imageHeight, tileEdge, overlap)
@@ -77,12 +85,20 @@ object TiledImagePipeline {
                 var upscaled: T? = null
                 var core: T? = null
                 var tileFailure: Throwable? = null
+                var readNanos = 0L
+                var inferenceNanos = 0L
+                var cropNanos = 0L
+                var writeNanos = 0L
                 try {
+                    var startedAt = System.nanoTime()
                     decoded = source.read(
                         ImageRect(tile.sourceLeft, tile.sourceTop, tile.sourceRight, tile.sourceBottom)
                     )
+                    readNanos = System.nanoTime() - startedAt
                     currentCoroutineContext().ensureActive()
+                    startedAt = System.nanoTime()
                     upscaled = inference.upscale(decoded, scale)
+                    inferenceNanos = System.nanoTime() - startedAt
                     currentCoroutineContext().ensureActive()
                     val left = Math.multiplyExact(tile.cropLeft, scale)
                     val top = Math.multiplyExact(tile.cropTop, scale)
@@ -94,10 +110,14 @@ object TiledImagePipeline {
                         upscaledDimension(tile.height, scale),
                         Math.multiplyExact(tile.cropBottom, scale)
                     )
+                    startedAt = System.nanoTime()
                     core = cropper.crop(upscaled, left, top, right, bottom)
+                    cropNanos = System.nanoTime() - startedAt
                     val outputLeft = Math.multiplyExact(tile.sourceLeft + tile.cropLeft, scale)
                     val outputTop = Math.multiplyExact(tile.sourceTop + tile.cropTop, scale)
+                    startedAt = System.nanoTime()
                     sink.writeCore(core, outputLeft, outputTop)
+                    writeNanos = System.nanoTime() - startedAt
                 } catch (failure: Throwable) {
                     tileFailure = failure
                     throw failure
@@ -114,6 +134,7 @@ object TiledImagePipeline {
                     }
                 }
                 completedTiles++
+                onTileTiming(TileTiming(readNanos, inferenceNanos, cropNanos, writeNanos))
                 onProgress(TileProgress(completedTiles, tiles.size, completedTiles * 100 / tiles.size))
             }
             currentCoroutineContext().ensureActive()
