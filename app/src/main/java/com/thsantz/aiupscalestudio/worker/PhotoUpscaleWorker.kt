@@ -144,6 +144,9 @@ class PhotoUpscaleWorker(
                 resumeConfig = resumeConfig,
                 onProgress = { progress ->
                     val percent = progress.percent.coerceIn(0, 100)
+                    if (progress.completedTiles > 0 && measuredTiles == 0) {
+                        AppOperationLog.record(applicationContext, "Retomada do upscale por checkpoints", "workId=$id completedTiles=${progress.completedTiles} totalTiles=${progress.totalTiles}")
+                    }
                     if (percent >= lastLoggedPercent + 10 || percent == 100) {
                         lastLoggedPercent = percent
                         val count = measuredTiles.coerceAtLeast(1)
@@ -155,14 +158,16 @@ class PhotoUpscaleWorker(
                     }
                     val remainingTiles = (progress.totalTiles - progress.completedTiles).coerceAtLeast(0)
                     val elapsedMs = (android.os.SystemClock.elapsedRealtime() - processingStartedAt).coerceAtLeast(0L)
-                    val etaSeconds = if (progress.completedTiles > 0) {
-                        ((elapsedMs.toDouble() / progress.completedTiles) * remainingTiles / 1000.0)
+                    val etaSeconds = if (measuredTiles > 0) {
+                        ((elapsedMs.toDouble() / measuredTiles) * remainingTiles / 1000.0)
                             .toLong().coerceAtLeast(0L).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
                     } else {
-                        0
+                        -1
                     }
-                    val status = if (remainingTiles > 0 && progress.completedTiles > 0) {
+                    val status = if (remainingTiles > 0 && progress.completedTiles > 0 && etaSeconds >= 0) {
                         "Processando imagem • faltam ~${formatEta(etaSeconds)}"
+                    } else if (remainingTiles > 0 && progress.completedTiles > 0) {
+                        "Retomando processamento • ${progress.completedTiles}/${progress.totalTiles} blocos prontos"
                     } else {
                         "Finalizando imagem…"
                     }
