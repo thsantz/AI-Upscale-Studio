@@ -96,9 +96,9 @@ class PhotoUpscaleWorker(
                 "backend=${session?.requestedBackend} fallback=${session?.fallbackReason ?: "none"} threads=${session?.intraOpThreads} inputs=${session?.inputNames?.joinToString()} outputs=${session?.outputNames?.joinToString()} tensorInput=${asset.tensorSpec.inputName} tensorOutput=${asset.tensorSpec.outputName} scale=${asset.tensorSpec.scaleFactor}x"
             )
             stage = "processamento por blocos"
-            AppOperationLog.record(applicationContext, "Iniciando pipeline de tiles", "tileEdge=$selectedTileEdge modelRecommendedTile=${asset.recommendedTileEdge} overlap=${asset.tileOverlap} inputUriAuthority=${input.authority ?: "unknown"}")
             val selectedTileEdge = AdaptiveTilePolicy.choose(memory.availMem, asset.recommendedTileEdge)
             AppOperationLog.record(applicationContext, "Tile adaptativo selecionado", "availableRamBytes=${memory.availMem} modelRecommended=${asset.recommendedTileEdge} selected=$selectedTileEdge overlap=${asset.tileOverlap}")
+            AppOperationLog.record(applicationContext, "Iniciando pipeline de tiles", "tileEdge=$selectedTileEdge modelRecommendedTile=${asset.recommendedTileEdge} overlap=${asset.tileOverlap} inputUriAuthority=${input.authority ?: "unknown"}")
             var lastLoggedPercent = -10
             var measuredTiles = 0
             var readTotalNanos = 0L
