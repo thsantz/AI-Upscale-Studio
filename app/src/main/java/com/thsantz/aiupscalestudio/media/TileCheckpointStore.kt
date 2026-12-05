@@ -110,9 +110,13 @@ class TileCheckpointStore(
     fun completedCount(): Int = completed.count { it }
 
     @Synchronized
+    fun completedIndices(): Set<Int> = completed.indices.filterTo(LinkedHashSet()) { completed[it] }
+
+    @Synchronized
     fun clear(): Boolean {
-        completed.fill(false)
-        return !checkpointFile.exists() || checkpointFile.delete()
+        val deleted = !checkpointFile.exists() || checkpointFile.delete()
+        if (deleted) completed.fill(false)
+        return deleted
     }
 
     private fun persistAtomically() {
