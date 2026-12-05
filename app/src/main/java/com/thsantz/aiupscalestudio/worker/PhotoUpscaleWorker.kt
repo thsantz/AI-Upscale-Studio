@@ -96,8 +96,11 @@ class PhotoUpscaleWorker(
                 "backend=${session?.requestedBackend} fallback=${session?.fallbackReason ?: "none"} threads=${session?.intraOpThreads} inputs=${session?.inputNames?.joinToString()} outputs=${session?.outputNames?.joinToString()} tensorInput=${asset.tensorSpec.inputName} tensorOutput=${asset.tensorSpec.outputName} scale=${asset.tensorSpec.scaleFactor}x"
             )
             stage = "processamento por blocos"
-            val selectedTileEdge = AdaptiveTilePolicy.choose(memory.availMem, asset.recommendedTileEdge)
-            AppOperationLog.record(applicationContext, "Tile adaptativo selecionado", "availableRamBytes=${memory.availMem} modelRecommended=${asset.recommendedTileEdge} selected=$selectedTileEdge overlap=${asset.tileOverlap}")
+            val processingMemory = android.app.ActivityManager.MemoryInfo()
+            applicationContext.getSystemService(android.app.ActivityManager::class.java)
+                ?.getMemoryInfo(processingMemory)
+            val selectedTileEdge = AdaptiveTilePolicy.choose(processingMemory.availMem, asset.recommendedTileEdge)
+            AppOperationLog.record(applicationContext, "Tile adaptativo selecionado", "availableRamBytesAfterModelLoad=${processingMemory.availMem} modelRecommended=${asset.recommendedTileEdge} selected=$selectedTileEdge overlap=${asset.tileOverlap}")
             AppOperationLog.record(applicationContext, "Iniciando pipeline de tiles", "tileEdge=$selectedTileEdge modelRecommendedTile=${asset.recommendedTileEdge} overlap=${asset.tileOverlap} inputUriAuthority=${input.authority ?: "unknown"}")
             var lastLoggedPercent = -10
             var measuredTiles = 0
