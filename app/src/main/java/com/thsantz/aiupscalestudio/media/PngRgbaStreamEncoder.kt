@@ -69,6 +69,7 @@ object PngRgbaStreamEncoder {
                     row[0] = 0 // PNG filter: None
                     var offset = 1
                     while (offset < row.size) {
+                        currentCoroutineContext().ensureActive()
                         val count = input.read(row, offset, row.size - offset)
                         if (count < 0) throw IOException("Arquivo RGBA terminou antes do esperado.")
                         if (count == 0) continue
@@ -76,6 +77,7 @@ object PngRgbaStreamEncoder {
                     }
                     deflater.setInput(row)
                     while (!deflater.needsInput()) {
+                        currentCoroutineContext().ensureActive()
                         val count = deflater.deflate(compressed)
                         if (count > 0) writeChunk(destination, IDAT, compressed, count)
                         else if (!deflater.needsInput()) {
