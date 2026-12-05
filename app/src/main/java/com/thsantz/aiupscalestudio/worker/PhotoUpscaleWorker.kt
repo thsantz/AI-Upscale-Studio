@@ -200,6 +200,19 @@ class PhotoUpscaleWorker(
                 }
             )
 
+            val totalProcessingMs = (android.os.SystemClock.elapsedRealtime() - processingStartedAt).coerceAtLeast(0L)
+            val tilesPerSecond = if (totalProcessingMs > 0L) {
+                measuredTiles * 1000.0 / totalProcessingMs
+            } else {
+                0.0
+            }
+            val timingDivisor = measuredTiles.coerceAtLeast(1)
+            AppOperationLog.record(
+                applicationContext,
+                "Resumo final de desempenho do upscale",
+                "tiles=$measuredTiles elapsedMs=$totalProcessingMs throughputTilesPerSecond=${"%.3f".format(java.util.Locale.US, tilesPerSecond)} avgReadMs=${readTotalNanos / timingDivisor / 1_000_000} avgInferenceMs=${inferenceTotalNanos / timingDivisor / 1_000_000} avgCropMs=${cropTotalNanos / timingDivisor / 1_000_000} avgWriteMs=${writeTotalNanos / timingDivisor / 1_000_000} thermalLevelAtEnd=$lastThermalLevel output=${artifact!!.width}x${artifact!!.height}"
+            )
+
             stage = "exportação PNG"
             AppOperationLog.record(applicationContext, "Upscale concluído; iniciando exportação PNG", "${artifact!!.width}x${artifact!!.height}")
             setProgress(workDataOf(
