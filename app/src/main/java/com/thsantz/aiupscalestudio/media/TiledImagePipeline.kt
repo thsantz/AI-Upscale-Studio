@@ -85,7 +85,9 @@ object TiledImagePipeline {
                 Math.multiplyExact(imageWidth, scale),
                 Math.multiplyExact(imageHeight, scale)
             )
-            onProgress(TileProgress(completedTiles, tiles.size, completedTiles * 100 / tiles.size))
+            if (completedTiles > 0) {
+                onProgress(TileProgress(completedTiles, tiles.size, completedTiles * 100 / tiles.size))
+            }
             for ((tileIndex, tile) in tiles.withIndex()) {
                 if (tileIndex in completedTileIndices) continue
                 currentCoroutineContext().ensureActive()
