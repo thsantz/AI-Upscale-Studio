@@ -7,6 +7,7 @@ import com.thsantz.aiupscalestudio.media.TileImageSource
 import com.thsantz.aiupscalestudio.media.TileInference
 import com.thsantz.aiupscalestudio.media.TileProgress
 import com.thsantz.aiupscalestudio.media.TiledImagePipeline
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -71,6 +72,49 @@ class TiledImagePipelineTest {
         assertTrue(!aborted)
         assertEquals(0, writes.first().second)
         assertEquals(0, writes.first().third)
+    }
+
+    @Test
+    fun cancellationBeforeFirstTileAbortsOutputWithoutReadingSource() {
+        var sourceReads = 0
+        var aborted = false
+        var finished = false
+        val cancellation = CancellationException("cancel before tile")
+        try {
+            runBlocking {
+                TiledImagePipeline.process(
+                    imageWidth = 128,
+                    imageHeight = 128,
+                    scale = 2,
+                    tileEdge = 256,
+                    overlap = 16,
+                    source = object : TileImageSource<Int> {
+                        override suspend fun read(rect: ImageRect): Int {
+                            sourceReads++
+                            return 1
+                        }
+                    },
+                    inference = object : TileInference<Int> {
+                        override suspend fun upscale(tile: Int, scale: Int) = tile * scale
+                    },
+                    cropper = object : TileCropper<Int> {
+                        override fun crop(tile: Int, left: Int, top: Int, right: Int, bottom: Int) = tile
+                    },
+                    sink = object : TileImageSink<Int> {
+                        override suspend fun begin(width: Int, height: Int) = Unit
+                        override suspend fun writeCore(tile: Int, outputLeft: Int, outputTop: Int) = Unit
+                        override suspend fun finish() { finished = true }
+                        override suspend fun abort() { aborted = true }
+                    },
+                    onBeforeTile = { _, _ -> throw cancellation }
+                )
+            }
+        } catch (actual: CancellationException) {
+            assertSame(cancellation, actual)
+        }
+        assertEquals(0, sourceReads)
+        assertTrue(aborted)
+        assertTrue(!finished)
     }
 
     @Test
