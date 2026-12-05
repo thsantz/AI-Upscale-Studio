@@ -6,14 +6,13 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
 import java.io.RandomAccessFile
+import java.nio.ByteBuffer
+import java.nio.channels.FileChannel
 
 /**
  * Disk-backed RGBA8888 canvas for the tiled pipeline.
- *
- * Tiles are written row-by-row at their final output coordinates. The complete
- * output bitmap is never allocated in memory. The resulting .rgba file is an
- * intermediate format, not a directly viewable/exportable photo; a streaming
- * image encoder must consume it in a later pipeline stage.
+ * Reuses row buffers and writes by absolute FileChannel offsets to avoid a seek
+ * and fresh array allocation for every output row.
  */
 class RawRgbaTileSink(
     private val cacheDirectory: File
@@ -24,13 +23,18 @@ class RawRgbaTileSink(
         private set
 
     private var output: RandomAccessFile? = null
+    private var channel: FileChannel? = null
     private var outputWidth = 0
     private var outputHeight = 0
+    private var expectedLength = 0L
+    private var finished = false
+
+    // Pipeline writes tiles sequentially, so one pair of row buffers is sufficient.
+    private var pixelRow = IntArray(0)
+    private var rgbaRow = ByteArray(0)
 
     val width: Int get() = outputWidth
     val height: Int get() = outputHeight
-    private var expectedLength = 0L
-    private var finished = false
 
     override suspend fun begin(width: Int, height: Int) = withContext(Dispatchers.IO) {
         require(width > 0 && height > 0) { "Dimensões de saída inválidas." }
@@ -48,6 +52,7 @@ class RawRgbaTileSink(
             try {
                 handle.setLength(byteCount)
                 output = handle
+                channel = handle.channel
             } catch (failure: Throwable) {
                 runCatching { handle.close() }
                 throw failure
@@ -65,7 +70,7 @@ class RawRgbaTileSink(
 
     override suspend fun writeCore(tile: Bitmap, outputLeft: Int, outputTop: Int) =
         withContext(Dispatchers.IO) {
-            val handle = checkNotNull(output) { "O destino não foi inicializado." }
+            val fileChannel = checkNotNull(channel) { "O destino não foi inicializado." }
             check(!finished) { "O destino já foi finalizado." }
             require(!tile.isRecycled) { "O tile já foi liberado." }
             require(outputLeft >= 0 && outputTop >= 0 &&
@@ -74,23 +79,38 @@ class RawRgbaTileSink(
                 "O tile ultrapassa os limites da imagem de saída."
             }
 
-            val pixels = IntArray(tile.width)
-            val rgba = ByteArray(Math.multiplyExact(tile.width, BYTES_PER_PIXEL))
+            ensureRowCapacity(tile.width)
+            val rowBuffer = ByteBuffer.wrap(rgbaRow, 0, tile.width * BYTES_PER_PIXEL)
             for (row in 0 until tile.height) {
-                tile.getPixels(pixels, 0, tile.width, 0, row, tile.width, 1)
+                tile.getPixels(pixelRow, 0, tile.width, 0, row, tile.width, 1)
                 var byteIndex = 0
-                for (pixel in pixels) {
-                    rgba[byteIndex++] = (pixel ushr 16).toByte()
-                    rgba[byteIndex++] = (pixel ushr 8).toByte()
-                    rgba[byteIndex++] = pixel.toByte()
-                    rgba[byteIndex++] = (pixel ushr 24).toByte()
+                for (column in 0 until tile.width) {
+                    val pixel = pixelRow[column]
+                    rgbaRow[byteIndex++] = (pixel ushr 16).toByte()
+                    rgbaRow[byteIndex++] = (pixel ushr 8).toByte()
+                    rgbaRow[byteIndex++] = pixel.toByte()
+                    rgbaRow[byteIndex++] = (pixel ushr 24).toByte()
                 }
+
+                rowBuffer.position(0)
+                rowBuffer.limit(tile.width * BYTES_PER_PIXEL)
                 val pixelOffset = (outputTop.toLong() + row) * outputWidth + outputLeft
                 val byteOffset = Math.multiplyExact(pixelOffset, BYTES_PER_PIXEL.toLong())
-                handle.seek(byteOffset)
-                handle.write(rgba)
+                var written = 0L
+                while (rowBuffer.hasRemaining()) {
+                    val count = fileChannel.write(rowBuffer, byteOffset + written)
+                    if (count <= 0) throw IOException("Não foi possível gravar a linha RGBA.")
+                    written += count
+                }
             }
         }
+
+    private fun ensureRowCapacity(width: Int) {
+        if (pixelRow.size < width) {
+            pixelRow = IntArray(width)
+            rgbaRow = ByteArray(Math.multiplyExact(width, BYTES_PER_PIXEL))
+        }
+    }
 
     override suspend fun finish() = withContext(Dispatchers.IO) {
         val handle = checkNotNull(output) { "O destino não foi inicializado." }
@@ -98,6 +118,7 @@ class RawRgbaTileSink(
         handle.fd.sync()
         handle.close()
         output = null
+        channel = null
         val file = checkNotNull(resultFile)
         if (!file.isFile || file.length() != expectedLength) {
             file.delete()
@@ -105,17 +126,22 @@ class RawRgbaTileSink(
             throw IOException("O arquivo temporário ficou incompleto.")
         }
         finished = true
+        pixelRow = IntArray(0)
+        rgbaRow = ByteArray(0)
     }
 
     override suspend fun abort() = withContext(Dispatchers.IO) {
         runCatching { output?.close() }
         output = null
+        channel = null
         resultFile?.delete()
         resultFile = null
         outputWidth = 0
         outputHeight = 0
         expectedLength = 0L
         finished = false
+        pixelRow = IntArray(0)
+        rgbaRow = ByteArray(0)
     }
 
     companion object {
