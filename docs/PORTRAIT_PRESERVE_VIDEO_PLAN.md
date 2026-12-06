@@ -80,3 +80,12 @@ The ONNX model is an image super-resolution model, not a temporal video model. I
 The current worker and tiled processor are photo-specific: they consume an image URI, write a PNG, and use photo work tags/checkpoints. The UI's video picker is only a selection placeholder. Adding `VIDEO` to the model descriptor alone would not create a functioning video engine. The implementation must add a separate video decoder/encoder pipeline and must not route video files through the photo worker.
 
 No video capability or Portrait Preserve effect should be advertised as implemented until its code, tests, and device validation are complete.
+
+## Implementation progress (2026-12-06)
+
+- Added `PortraitPreserveProcessor` as an isolated Android bitmap post-process.
+- It uses the platform's on-device face locator, maps detected face regions to the output, and applies a feathered, low-strength (12% default; 20% hard cap) blend with a resized copy of the original source.
+- It does not perform identity recognition, upload data, store face templates, or synthesize facial features.
+- It is **not yet connected to the photo worker or UI**. The caller must provide an EXIF-oriented source bitmap and the assembled AI output. Integration is deferred until memory behavior and visual quality are tested on-device.
+- No APK has been built from this branch yet. The current 9.05-second photo path remains unchanged.
+- Video decode/encode and audio muxing are still design-only; the video picker remains a placeholder. The image model can be reused per decoded frame, but a production video path still needs a bounded MediaCodec pipeline, timestamp preservation, audio handling, cancellation, and temporal-flicker validation.
