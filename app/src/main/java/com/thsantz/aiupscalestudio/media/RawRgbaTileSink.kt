@@ -11,6 +11,8 @@ import java.io.IOException
 import java.io.RandomAccessFile
 import java.nio.ByteBuffer
 import java.nio.channels.FileChannel
+import java.util.zip.CRC32
+import kotlin.coroutines.CoroutineContext
 
 /**
  * Disk-backed RGBA8888 canvas for the tiled pipeline.
@@ -147,10 +149,27 @@ class RawRgbaTileSink(
     }
 
     /** Makes all bytes from the just-written tile durable before journal update. */
-    override suspend fun commitTile() = withContext(Dispatchers.IO) {
+    override suspend fun commitTile(
+        tileIndex: Int,
+        outputLeft: Int,
+        outputTop: Int,
+        width: Int,
+        height: Int
+    ): Long? = withContext(Dispatchers.IO) {
         check(!finished) { "O destino já foi finalizado." }
         val handle = checkNotNull(output) { "O destino não foi inicializado." }
-        if (durableCommits) handle.fd.sync()
+        if (!durableCommits) return@withContext null
+        handle.fd.sync()
+        checksumRegion(
+            channel = checkNotNull(channel),
+            outputWidth = outputWidth,
+            outputHeight = outputHeight,
+            left = outputLeft,
+            top = outputTop,
+            width = width,
+            height = height,
+            context = currentCoroutineContext()
+        )
     }
 
     override suspend fun finish() = withContext(Dispatchers.IO) {
@@ -189,6 +208,69 @@ class RawRgbaTileSink(
 
     companion object {
         private const val BYTES_PER_PIXEL = 4
+        private const val CHECKSUM_BUFFER_BYTES = 64 * 1024
+
+        /** Recomputes a saved tile checksum before its pixels are trusted on resume. */
+        fun checksumFileRegion(
+            file: File,
+            outputWidth: Int,
+            outputHeight: Int,
+            left: Int,
+            top: Int,
+            width: Int,
+            height: Int
+        ): Long = RandomAccessFile(file, "r").use { handle ->
+            checksumRegion(
+                channel = handle.channel,
+                outputWidth = outputWidth,
+                outputHeight = outputHeight,
+                left = left,
+                top = top,
+                width = width,
+                height = height,
+                context = null
+            )
+        }
+
+        private fun checksumRegion(
+            channel: FileChannel,
+            outputWidth: Int,
+            outputHeight: Int,
+            left: Int,
+            top: Int,
+            width: Int,
+            height: Int,
+            context: CoroutineContext?
+        ): Long {
+            require(outputWidth > 0 && outputHeight > 0)
+            require(left >= 0 && top >= 0 && width > 0 && height > 0)
+            require(left.toLong() + width <= outputWidth.toLong())
+            require(top.toLong() + height <= outputHeight.toLong())
+            val crc = CRC32()
+            val buffer = ByteBuffer.allocate(minOf(CHECKSUM_BUFFER_BYTES, Math.multiplyExact(width, BYTES_PER_PIXEL)))
+            val rowBytes = Math.multiplyExact(width, BYTES_PER_PIXEL)
+            for (row in 0 until height) {
+                var rowOffset = 0
+                while (rowOffset < rowBytes) {
+                    context?.ensureActive()
+                    buffer.clear()
+                    buffer.limit(minOf(buffer.capacity(), rowBytes - rowOffset))
+                    val pixelOffset = (top.toLong() + row) * outputWidth + left
+                    val baseOffset = Math.multiplyExact(pixelOffset, BYTES_PER_PIXEL.toLong()) + rowOffset
+                    var read = 0
+                    while (buffer.hasRemaining()) {
+                        context?.ensureActive()
+                        val count = channel.read(buffer, baseOffset + read)
+                        if (count < 0) throw IOException("Dados RGBA incompletos ao validar checkpoint.")
+                        if (count == 0) continue
+                        read += count
+                    }
+                    crc.update(buffer.array(), 0, read)
+                    rowOffset += read
+                }
+            }
+            return crc.value
+        }
         private const val FILE_PREFIX = "ai-upscale-"
         private const val FILE_SUFFIX = ".rgba"
     }
