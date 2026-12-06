@@ -24,13 +24,15 @@ class TileCheckpointStoreTest {
         val directory = Files.createTempDirectory("tile-checkpoint-test").toFile()
         try {
             val first = TileCheckpointStore(directory, identity(), 10)
-            assertEquals(1, first.markCompleted(0))
-            assertEquals(2, first.markCompleted(7))
+            assertEquals(1, first.markCompleted(0, 0x1234L))
+            assertEquals(2, first.markCompleted(7, 0x5678L))
             assertEquals(2, TileCheckpointStore(directory, identity(), 10).load())
             val restored = TileCheckpointStore(directory, identity(), 10)
             restored.load()
             assertTrue(restored.isCompleted(0))
             assertTrue(restored.isCompleted(7))
+            assertEquals(0x1234L, restored.checksum(0))
+            assertEquals(0x5678L, restored.checksum(7))
             assertFalse(restored.isCompleted(1))
             assertEquals(setOf(0, 7), restored.completedIndices())
         } finally {
@@ -42,7 +44,7 @@ class TileCheckpointStoreTest {
     fun sourceIdentityPreventsReusingAnotherImagesCheckpoint() {
         val directory = Files.createTempDirectory("tile-checkpoint-identity").toFile()
         try {
-            TileCheckpointStore(directory, identity("photo-A"), 4).markCompleted(0)
+            TileCheckpointStore(directory, identity("photo-A"), 4).markCompleted(0, 99L)
             val other = TileCheckpointStore(directory, identity("photo-B"), 4)
             assertEquals(0, other.load())
             assertEquals(0, other.completedCount())
@@ -56,11 +58,31 @@ class TileCheckpointStoreTest {
         val directory = Files.createTempDirectory("tile-checkpoint-clear").toFile()
         try {
             val store = TileCheckpointStore(directory, identity(), 3)
-            assertEquals(1, store.markCompleted(2))
+            assertEquals(1, store.markCompleted(2, 55L))
             assertEquals(1, store.markCompleted(2))
             assertTrue(store.clear())
             assertEquals(emptySet<Int>(), store.completedIndices())
             assertEquals(0, TileCheckpointStore(directory, identity(), 3).load())
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
+    
+    @Test
+    fun invalidatingCorruptTilePreservesOtherCompletedTiles() {
+        val directory = Files.createTempDirectory("tile-checkpoint-corruption").toFile()
+        try {
+            val store = TileCheckpointStore(directory, identity(), 4)
+            store.markCompleted(0, 111L)
+            store.markCompleted(1, 222L)
+            assertTrue(store.invalidate(1))
+            val restored = TileCheckpointStore(directory, identity(), 4)
+            assertEquals(1, restored.load())
+            assertTrue(restored.isCompleted(0))
+            assertFalse(restored.isCompleted(1))
+            assertEquals(111L, restored.checksum(0))
+            assertEquals(null, restored.checksum(1))
         } finally {
             directory.deleteRecursively()
         }
