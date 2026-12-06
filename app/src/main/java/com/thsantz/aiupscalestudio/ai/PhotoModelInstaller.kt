@@ -9,6 +9,7 @@ object PhotoModelInstaller {
         asset: PhotoOnnxModelAsset,
         privateModelsDirectory: File,
         acceleration: AccelerationPreference = AccelerationPreference.AUTOMATIC,
+        availableMemoryBytes: Long = Long.MAX_VALUE,
         onProgress: (ModelDownloadProgress) -> Unit = {}
     ): OnnxModelSession {
         val installed = OnnxModelDownloader.isInstalled(asset.remote, privateModelsDirectory)
@@ -21,7 +22,8 @@ object PhotoModelInstaller {
             modelFile = modelFile,
             privateModelsDirectory = privateModelsDirectory,
             expectedSha256 = asset.remote.expectedSha256,
-            preference = acceleration
+            preference = acceleration,
+            availableMemoryBytes = availableMemoryBytes
         )
     }
 }
