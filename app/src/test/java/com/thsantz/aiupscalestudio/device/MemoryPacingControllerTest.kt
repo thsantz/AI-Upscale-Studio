@@ -35,10 +35,11 @@ class MemoryPacingControllerTest {
     @Test fun classifiesExactThresholdBoundariesConsistently() {
         val controller = MemoryPacingController(2_048L * mib)
         assertEquals(MemoryPacingController.Pressure.NORMAL, controller.pressure)
+        assertEquals(MemoryPacingController.Pressure.NORMAL, controller.observe(1_536L * mib))
         assertEquals(MemoryPacingController.Pressure.MODERATE, controller.observe(1_535L * mib))
-        // A single cooler sample must not immediately clear moderate pressure.
         assertEquals(MemoryPacingController.Pressure.MODERATE, controller.observe(768L * mib))
-        assertEquals(MemoryPacingController.Pressure.SEVERE, controller.observe(383L * mib))
+        assertEquals(MemoryPacingController.Pressure.SEVERE, controller.observe(767L * mib))
+        assertEquals(MemoryPacingController.Pressure.SEVERE, controller.observe(384L * mib))
         assertEquals(MemoryPacingController.Pressure.CRITICAL, controller.observe(383L * mib))
     }
 
