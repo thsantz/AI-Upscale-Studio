@@ -40,6 +40,7 @@ class RawRgbaTileSink(
     // Pipeline writes tiles sequentially, so one pair of row buffers is sufficient.
     private var pixelRow = IntArray(0)
     private var rgbaRow = ByteArray(0)
+    private val currentTileChecksum = CRC32()
 
     val width: Int get() = outputWidth
     val height: Int get() = outputHeight
@@ -111,6 +112,7 @@ class RawRgbaTileSink(
             }
 
             val rowBytes = Math.multiplyExact(tile.width, BYTES_PER_PIXEL)
+            currentTileChecksum.reset()
             ensureRowCapacity(tile.width)
             val rowBuffer = ByteBuffer.wrap(rgbaRow, 0, rowBytes)
             for (row in 0 until tile.height) {
@@ -127,6 +129,7 @@ class RawRgbaTileSink(
                     rgbaRow[byteIndex++] = (pixel ushr 24).toByte()
                 }
 
+                currentTileChecksum.update(rgbaRow, 0, rowBytes)
                 rowBuffer.position(0)
                 rowBuffer.limit(rowBytes)
                 val pixelOffset = (outputTop.toLong() + row) * outputWidth + outputLeft
@@ -160,16 +163,7 @@ class RawRgbaTileSink(
         val handle = checkNotNull(output) { "O destino não foi inicializado." }
         if (!durableCommits) return@withContext null
         handle.fd.sync()
-        checksumRegion(
-            channel = checkNotNull(channel),
-            outputWidth = outputWidth,
-            outputHeight = outputHeight,
-            left = outputLeft,
-            top = outputTop,
-            width = width,
-            height = height,
-            context = currentCoroutineContext()
-        )
+        currentTileChecksum.value
     }
 
     override suspend fun finish() = withContext(Dispatchers.IO) {
