@@ -48,7 +48,8 @@ object PortraitPreserveProcessor {
 
         val maxDimension = max(orientedSource.width, orientedSource.height)
         val detectionScale = min(1f, 1024f / maxDimension)
-        val detectionWidth = max(1, (orientedSource.width * detectionScale).toInt())
+        // Android FaceDetector requires an even bitmap width.
+        val detectionWidth = max(2, (orientedSource.width * detectionScale).toInt().let { it - (it % 2) })
         val detectionHeight = max(1, (orientedSource.height * detectionScale).toInt())
         val scaledDetection = Bitmap.createScaledBitmap(
             orientedSource, detectionWidth, detectionHeight, true
