@@ -67,7 +67,7 @@ class PhotoUpscaleWorker(
         }
 
         var stage = "validação inicial"
-        AppOperationLog.record(applicationContext, "Trabalho de upscale iniciado", "workId=$id attempt=$runAttemptCount scale=$scale inputAuthority=${input.authority ?: "unknown"} outputAuthority=${output.authority ?: "unknown"}")
+        AppOperationLog.record(applicationContext, "Trabalho de upscale iniciado", "workId=$id attempt=$runAttemptCount model=${asset.descriptor.id} scale=$scale inputAuthority=${input.authority ?: "unknown"} outputAuthority=${output.authority ?: "unknown"}")
         createNotificationChannel()
         setForeground(createForegroundInfo(0, "Preparando processamento…"))
         setProgress(workDataOf(KEY_PERCENT to 0, KEY_STATUS to "Preparando"))
