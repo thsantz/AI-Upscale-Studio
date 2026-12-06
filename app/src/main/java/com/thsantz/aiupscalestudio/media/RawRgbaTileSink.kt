@@ -204,6 +204,30 @@ class RawRgbaTileSink(
         private const val BYTES_PER_PIXEL = 4
         private const val CHECKSUM_BUFFER_BYTES = 64 * 1024
 
+        /** Cancellable, bounded-memory checksum verification for worker resume. */
+        suspend fun checksumFileRegionCancellable(
+            file: File,
+            outputWidth: Int,
+            outputHeight: Int,
+            left: Int,
+            top: Int,
+            width: Int,
+            height: Int
+        ): Long = withContext(Dispatchers.IO) {
+            RandomAccessFile(file, "r").use { handle ->
+                checksumRegion(
+                    channel = handle.channel,
+                    outputWidth = outputWidth,
+                    outputHeight = outputHeight,
+                    left = left,
+                    top = top,
+                    width = width,
+                    height = height,
+                    context = currentCoroutineContext()
+                )
+            }
+        }
+
         /** Recomputes a saved tile checksum before its pixels are trusted on resume. */
         fun checksumFileRegion(
             file: File,
