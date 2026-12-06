@@ -103,6 +103,7 @@ class PhotoUpscaleWorker(
             session = PhotoModelInstaller.installAndOpen(
                 asset = asset,
                 privateModelsDirectory = modelDirectory,
+                availableMemoryBytes = memory.availMem,
                 onProgress = { progress ->
                     val percent = progress.fraction?.let { (it * 100).toInt().coerceIn(0, 100) } ?: 0
                     if (percent == 0 || percent == 100 || percent % 25 == 0) {
