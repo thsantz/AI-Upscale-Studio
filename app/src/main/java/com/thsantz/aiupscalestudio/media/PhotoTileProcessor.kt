@@ -67,6 +67,33 @@ class PhotoTileProcessor(
                     }
                 } else {
                     checkpointStore.load()
+                    val savedIndices = checkpointStore.completedIndices()
+                    for (tileIndex in savedIndices) {
+                        val tile = tilePlan[tileIndex]
+                        val expectedChecksum = checkpointStore.checksum(tileIndex) ?: continue
+                        val outputLeft = Math.multiplyExact(tile.sourceLeft + tile.cropLeft, scale)
+                        val outputTop = Math.multiplyExact(tile.sourceTop + tile.cropTop, scale)
+                        val coreWidth = Math.multiplyExact(
+                            tile.width - tile.cropLeft - tile.cropRight,
+                            scale
+                        )
+                        val coreHeight = Math.multiplyExact(
+                            tile.height - tile.cropTop - tile.cropBottom,
+                            scale
+                        )
+                        val actualChecksum = RawRgbaTileSink.checksumFileRegion(
+                            file = checkNotNull(resumeOutput),
+                            outputWidth = Math.multiplyExact(source.width, scale),
+                            outputHeight = Math.multiplyExact(source.height, scale),
+                            left = outputLeft,
+                            top = outputTop,
+                            width = coreWidth,
+                            height = coreHeight
+                        )
+                        if (actualChecksum != expectedChecksum && !checkpointStore.invalidate(tileIndex)) {
+                            throw IOException("Não foi possível invalidar um tile com checksum divergente.")
+                        }
+                    }
                 }
             }
             sink = if (resumeConfig != null) {
@@ -95,7 +122,14 @@ class PhotoTileProcessor(
                 onTileTiming = onTileTiming,
                 onBeforeTile = onBeforeTile,
                 completedTileIndices = checkpointStore?.completedIndices() ?: emptySet(),
-                onTileCommitted = { tileIndex -> checkpointStore?.markCompleted(tileIndex) }
+                onTileCommitted = { tileIndex, checksum ->
+                    if (checkpointStore != null) {
+                        checkpointStore.markCompleted(
+                            tileIndex,
+                            checksum ?: throw IOException("O destino não forneceu checksum do tile.")
+                        )
+                    }
+                }
             )
             // Keep the completed journal until export succeeds. If the process dies
             // between rendering and export, the next worker can reuse every tile.
