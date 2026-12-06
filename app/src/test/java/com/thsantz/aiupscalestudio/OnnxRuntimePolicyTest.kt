@@ -52,6 +52,40 @@ class OnnxRuntimePolicyTest {
     }
 
     @Test
+    fun memoryThresholdAtOneAndHalfGibAllowsTwoThreads() {
+        val policy = OnnxRuntimePolicy.forDevice(
+            AccelerationPreference.AUTOMATIC,
+            availableProcessors = 8,
+            sdkInt = 35,
+            availableMemoryBytes = 1536L * 1024L * 1024L
+        )
+        assertEquals(2, policy.intraOpThreads)
+    }
+
+    @Test
+    fun memoryThresholdAtThreeGibAllowsFourThreads() {
+        val policy = OnnxRuntimePolicy.forDevice(
+            AccelerationPreference.AUTOMATIC,
+            availableProcessors = 8,
+            sdkInt = 35,
+            availableMemoryBytes = 3L * 1024L * 1024L * 1024L
+        )
+        assertEquals(4, policy.intraOpThreads)
+    }
+
+    @Test
+    fun cpuOnlyAlsoRespectsLowMemoryThreadLimit() {
+        val policy = OnnxRuntimePolicy.forDevice(
+            AccelerationPreference.CPU_ONLY,
+            availableProcessors = 8,
+            sdkInt = 35,
+            availableMemoryBytes = 512L * 1024L * 1024L
+        )
+        assertEquals(OnnxExecutionBackend.CPU, policy.preferredBackend)
+        assertEquals(1, policy.intraOpThreads)
+    }
+
+    @Test
     fun cpuOnlyNeverRequestsAccelerator() {
         val policy = OnnxRuntimePolicy.forDevice(
             AccelerationPreference.CPU_ONLY,
