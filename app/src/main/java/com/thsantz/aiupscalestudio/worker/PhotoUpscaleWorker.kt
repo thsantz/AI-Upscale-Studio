@@ -145,6 +145,9 @@ class PhotoUpscaleWorker(
             var writeTotalNanos = 0L
             var thermalWaitMs = 0L
             var memoryWaitMs = 0L
+            // Reuse Android's memory snapshot object; this callback runs once per tile.
+            val activityManager = applicationContext.getSystemService(android.app.ActivityManager::class.java)
+            val liveMemory = android.app.ActivityManager.MemoryInfo()
             val memoryPacing = com.thsantz.aiupscalestudio.device.MemoryPacingController(
                 initialAvailableBytes = processingMemory.availMem
             )
@@ -202,9 +205,7 @@ class PhotoUpscaleWorker(
                     setForegroundAsync(createForegroundInfo(percent, "$status ($percent%)"))
                 },
                 onBeforeTile = { completedTiles, totalTiles ->
-                    val liveMemory = android.app.ActivityManager.MemoryInfo()
-                    applicationContext.getSystemService(android.app.ActivityManager::class.java)
-                        ?.getMemoryInfo(liveMemory)
+                    activityManager?.getMemoryInfo(liveMemory)
                     val memoryPressure = memoryPacing.observe(liveMemory.availMem, liveMemory.lowMemory)
                     if (memoryPressure != lastMemoryPressure) {
                         AppOperationLog.record(
