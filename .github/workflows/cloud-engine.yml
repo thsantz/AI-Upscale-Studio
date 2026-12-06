@@ -1,0 +1,28 @@
+name: Cloud engine validation
+
+on:
+  push:
+    branches: [ feature/free-cloud-upscale-engine ]
+  pull_request:
+    branches: [ main ]
+    paths:
+      - "cloud/zerogpu/**"
+      - ".github/workflows/cloud-engine.yml"
+
+jobs:
+  python-syntax:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+      - name: Compile cloud service source
+        run: python -m py_compile cloud/zerogpu/app.py
+      - name: Validate required deployment files
+        run: |
+          test -s cloud/zerogpu/app.py
+          test -s cloud/zerogpu/requirements.txt
+          test -s cloud/zerogpu/README.md
+          grep -q 'spaces.GPU' cloud/zerogpu/app.py
+          grep -q 'MODEL_SHA256' cloud/zerogpu/app.py
