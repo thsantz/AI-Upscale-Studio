@@ -48,7 +48,8 @@ object PhotoModelCatalog {
             outputBias = 0f
         ),
         recommendedTileEdge = 128,
-        tileOverlap = 16,
+        // Wider context reduces visible tile-boundary artifacts on faces and smooth areas.
+        tileOverlap = 32,
         minimumRecommendedRamBytes = 4L * 1024L * 1024L * 1024L
     )
 
