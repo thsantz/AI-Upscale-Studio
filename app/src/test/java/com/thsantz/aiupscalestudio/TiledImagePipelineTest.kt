@@ -374,7 +374,7 @@ class TiledImagePipelineTest {
                 override suspend fun abort() = Unit
             },
             completedTileIndices = skipped,
-            onTileCommitted = { tileIndex, checksum -> assertEquals(tileIndex.toLong(), checksum); committed += tileIndex },
+            onTileCommitted = { tileIndex, checksum -> assertTrue(checksum == tileIndex.toLong()); committed += tileIndex },
             onProgress = { progress = it }
         )
         val expected = planned.indices.filterNot { it in skipped }
