@@ -22,7 +22,7 @@ object AdaptiveTilePolicy {
 
         val memoryBasedEdge = when {
             availableRamBytes < 1536L * MIB -> minimumTileEdge
-            availableRamBytes < 2560L * MIB -> minOf(96, recommendedTileEdge)
+            availableRamBytes < 1792L * MIB -> minOf(96, recommendedTileEdge)
             else -> recommendedTileEdge
         }
         val thermalLimitedEdge = when (thermalLevel) {
