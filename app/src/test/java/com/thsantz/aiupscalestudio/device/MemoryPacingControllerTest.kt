@@ -1,0 +1,39 @@
+package com.thsantz.aiupscalestudio.device
+
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class MemoryPacingControllerTest {
+    private val mib = 1024L * 1024L
+
+    @Test fun appliesImmediateProtectionWhenMemoryDrops() {
+        val controller = MemoryPacingController(2_048L * mib)
+        assertEquals(MemoryPacingController.Pressure.SEVERE, controller.observe(700L * mib))
+        assertEquals(500L, controller.delayBeforeNextTileMs())
+    }
+
+    @Test fun lowMemorySignalForcesCriticalPressure() {
+        val controller = MemoryPacingController(2_048L * mib)
+        assertEquals(MemoryPacingController.Pressure.CRITICAL, controller.observe(2_000L * mib, lowMemory = true))
+        assertEquals(1_000L, controller.delayBeforeNextTileMs())
+    }
+
+    @Test fun recoveryRequiresTwoConsecutiveSamples() {
+        val controller = MemoryPacingController(700L * mib)
+        assertEquals(MemoryPacingController.Pressure.SEVERE, controller.pressure)
+        assertEquals(MemoryPacingController.Pressure.SEVERE, controller.observe(2_000L * mib))
+        assertEquals(MemoryPacingController.Pressure.NORMAL, controller.observe(2_000L * mib))
+    }
+
+    @Test fun renewedPressureResetsRecoveryCounter() {
+        val controller = MemoryPacingController(700L * mib)
+        controller.observe(2_000L * mib)
+        assertEquals(MemoryPacingController.Pressure.CRITICAL, controller.observe(300L * mib))
+        assertEquals(MemoryPacingController.Pressure.CRITICAL, controller.pressure)
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun rejectsInvalidThresholdOrder() {
+        MemoryPacingController(2_000L * mib, moderateThresholdBytes = 100, severeThresholdBytes = 200, criticalThresholdBytes = 300)
+    }
+}
