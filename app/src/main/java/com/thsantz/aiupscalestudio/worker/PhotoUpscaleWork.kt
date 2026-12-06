@@ -14,7 +14,7 @@ object PhotoUpscaleWork {
     const val TAG = "photo-upscale"
 
     fun enqueue(context: Context, input: Uri, output: Uri, scale: Int = 4): UUID {
-        require(scale in setOf(2, 4, 8))
+        require(scale in 2..5)
         persistGrant(context, input, Intent.FLAG_GRANT_READ_URI_PERMISSION)
         persistGrant(context, output, Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
         val request = OneTimeWorkRequestBuilder<PhotoUpscaleWorker>()
