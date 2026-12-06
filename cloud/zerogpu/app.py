@@ -36,8 +36,11 @@ Image.MAX_IMAGE_PIXELS = 2_000_000
 # Load once at Space startup. ZeroGPU virtualizes CUDA outside decorated calls
 # and transfers model weights to the allocated GPU for the decorated operation.
 model_path = hf_hub_download(repo_id=MODEL_REPO, filename=MODEL_FILE)
+model_digest = hashlib.sha256()
 with open(model_path, "rb") as model_file:
-    actual_sha256 = hashlib.file_digest(model_file, "sha256").hexdigest()
+    for chunk in iter(lambda: model_file.read(1024 * 1024), b""):
+        model_digest.update(chunk)
+actual_sha256 = model_digest.hexdigest()
 if actual_sha256 != MODEL_SHA256:
     raise RuntimeError("Real-ESRGAN checkpoint SHA-256 mismatch; refusing to load model.")
 network = RRDBNet(
