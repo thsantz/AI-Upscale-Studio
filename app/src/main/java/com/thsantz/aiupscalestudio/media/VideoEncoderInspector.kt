@@ -2,6 +2,7 @@ package com.thsantz.aiupscalestudio.media
 
 import android.media.MediaCodecInfo
 import android.media.MediaCodecList
+import android.os.Build
 import android.media.MediaFormat
 import android.util.Range
 
