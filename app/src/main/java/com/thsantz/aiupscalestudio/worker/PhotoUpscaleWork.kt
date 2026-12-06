@@ -1,6 +1,7 @@
 package com.thsantz.aiupscalestudio.worker
 
 import android.content.Context
+import com.thsantz.aiupscalestudio.ai.PhotoModelCatalog
 import android.content.Intent
 import android.net.Uri
 import androidx.work.Data
@@ -13,7 +14,13 @@ import java.util.UUID
 object PhotoUpscaleWork {
     const val TAG = "photo-upscale"
 
-    fun enqueue(context: Context, input: Uri, output: Uri, scale: Int = 4): UUID {
+    fun enqueue(
+        context: Context,
+        input: Uri,
+        output: Uri,
+        scale: Int = 4,
+        modelId: String = PhotoModelCatalog.defaultPhotoModel.descriptor.id
+    ): UUID {
         require(scale in 2..5)
         persistGrant(context, input, Intent.FLAG_GRANT_READ_URI_PERMISSION)
         persistGrant(context, output, Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
@@ -22,6 +29,7 @@ object PhotoUpscaleWork {
                 .putString(PhotoUpscaleWorker.KEY_INPUT_URI, input.toString())
                 .putString(PhotoUpscaleWorker.KEY_OUTPUT_URI, output.toString())
                 .putInt(PhotoUpscaleWorker.KEY_SCALE, scale)
+                .putString(PhotoUpscaleWorker.KEY_MODEL_ID, modelId)
                 .build())
             .addTag(TAG)
             .build()
