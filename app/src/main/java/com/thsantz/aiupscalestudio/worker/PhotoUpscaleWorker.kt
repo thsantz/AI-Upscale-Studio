@@ -148,7 +148,8 @@ class PhotoUpscaleWorker(
                 contentResolver = applicationContext.contentResolver,
                 cacheDirectory = File(applicationContext.cacheDir, "photo_tiles")
             )
-            var lastThermalLevel = thermalLevel
+            val thermalPacing = com.thsantz.aiupscalestudio.device.ThermalPacingController(thermalLevel)
+            var lastThermalLevel = thermalPacing.effectiveLevel
             val processingStartedAt = android.os.SystemClock.elapsedRealtime()
             artifact = processor.process(
                 input = input,
@@ -196,23 +197,17 @@ class PhotoUpscaleWorker(
                     setForegroundAsync(createForegroundInfo(percent, "$status ($percent%)"))
                 },
                 onBeforeTile = { completedTiles, totalTiles ->
-                    val currentThermal = ThermalStatusInspector.current(applicationContext)
+                    val sampledThermal = ThermalStatusInspector.current(applicationContext)
+                    val currentThermal = thermalPacing.observe(sampledThermal)
                     if (currentThermal != lastThermalLevel) {
                         AppOperationLog.record(
                             applicationContext,
-                            "Estado térmico durante upscale",
-                            "from=$lastThermalLevel to=$currentThermal completedTiles=$completedTiles totalTiles=$totalTiles"
+                            "Estado térmico efetivo durante upscale",
+                            "from=$lastThermalLevel to=$currentThermal sampled=$sampledThermal completedTiles=$completedTiles totalTiles=$totalTiles"
                         )
                         lastThermalLevel = currentThermal
                     }
-                    val coolingDelayMs = when (currentThermal) {
-                        ThermalLevel.MODERATE -> 250L
-                        ThermalLevel.SEVERE -> 900L
-                        ThermalLevel.CRITICAL -> 1800L
-                        ThermalLevel.EMERGENCY, ThermalLevel.SHUTDOWN -> 3000L
-                        ThermalLevel.UNKNOWN -> 0L
-                        ThermalLevel.NORMAL, ThermalLevel.LIGHT -> 0L
-                    }
+                    val coolingDelayMs = thermalPacing.delayBeforeNextTileMs()
                     if (coolingDelayMs > 0L) {
                         setProgressAsync(workDataOf(
                             KEY_PERCENT to (completedTiles * 100 / totalTiles.coerceAtLeast(1)),
