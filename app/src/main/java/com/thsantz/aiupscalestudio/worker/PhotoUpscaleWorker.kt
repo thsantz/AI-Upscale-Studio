@@ -56,6 +56,11 @@ class PhotoUpscaleWorker(
                 return Result.failure(workDataOf(KEY_ERROR to "Destino de saída ausente."))
             }
         val scale = inputData.getInt(KEY_SCALE, DEFAULT_SCALE)
+        val modelId = inputData.getString(KEY_MODEL_ID) ?: PhotoModelCatalog.defaultPhotoModel.descriptor.id
+        val asset = runCatching { PhotoModelCatalog.findById(modelId) }.getOrElse { error ->
+            AppOperationLog.record(applicationContext, "Falha de validação do modelo", error = error)
+            return Result.failure(workDataOf(KEY_ERROR to (error.message ?: "Modelo fotográfico inválido.")))
+        }
         if (scale !in 2..5) {
             AppOperationLog.record(applicationContext, "Falha de validação do trabalho", "Escala inválida: $scale; workId=$id")
             return Result.failure(workDataOf(KEY_ERROR to "Escala inválida."))
@@ -85,11 +90,10 @@ class PhotoUpscaleWorker(
             val resumeConfig = PhotoTileResumeConfig(
                 directory = resumeDirectory,
                 sourceFingerprint = sourceHash,
-                modelSha256 = assetSha256()
+                modelSha256 = asset.remote.expectedSha256
             )
             stage = "verificação do modelo e escala"
-            val asset = PhotoModelCatalog.realEsrganX4Plus
-            // Real-ESRGAN generates a native 4x tile; the inference adapter resamples
+            // Catalogued models generate native 4x tiles; the adapter resamples
             // each tile to the requested 2x–5x output size before it enters the canvas.
             val memory = android.app.ActivityManager.MemoryInfo()
             applicationContext.getSystemService(android.app.ActivityManager::class.java)
@@ -398,8 +402,6 @@ class PhotoUpscaleWorker(
         digest.digest().joinToString("") { "%02x".format(it) }
     }
 
-    private fun assetSha256(): String = PhotoModelCatalog.realEsrganX4Plus.remote.expectedSha256
-
     private fun formatEta(totalSeconds: Int): String {
         val minutes = totalSeconds / 60
         val seconds = totalSeconds % 60
@@ -445,6 +447,7 @@ class PhotoUpscaleWorker(
         const val KEY_INPUT_URI = "photo_input_uri"
         const val KEY_OUTPUT_URI = "photo_output_uri"
         const val KEY_SCALE = "photo_scale"
+        const val KEY_MODEL_ID = "photo_model_id"
         const val KEY_PERCENT = "progress_percent"
         const val KEY_STATUS = "progress_status"
         const val KEY_COMPLETED_TILES = "completed_tiles"
