@@ -5,8 +5,8 @@ package com.thsantz.aiupscalestudio.device
  *
  * Thresholds are intentionally expressed in GiB and leave room for the ONNX
  * session plus Android bitmap/tensor allocations. In particular, devices with
- * roughly 1.7 GiB free after model load can use 96px tiles instead of falling
- * all the way back to 64px because they are a few MiB below 2 GiB.
+ * devices below 1,760 MiB free use 96px tiles; the Galaxy S23 report
+ * (about 1,768 MiB) has enough headroom for the model's 128px tile.
  */
 object AdaptiveTilePolicy {
     fun choose(
@@ -22,7 +22,7 @@ object AdaptiveTilePolicy {
 
         val memoryBasedEdge = when {
             availableRamBytes < 1536L * MIB -> minimumTileEdge
-            availableRamBytes < 1792L * MIB -> minOf(96, recommendedTileEdge)
+            availableRamBytes < 1760L * MIB -> minOf(96, recommendedTileEdge)
             else -> recommendedTileEdge
         }
         val thermalLimitedEdge = when (thermalLevel) {
