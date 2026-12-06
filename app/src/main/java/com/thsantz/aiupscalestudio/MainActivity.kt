@@ -322,13 +322,30 @@ private fun StudioHome() {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(
                         enabled = !modelDownloading && !modelValidating && !photoProcessing,
-                        onClick = { selectedModelId = PhotoModelCatalog.realEsrGeneralX4V3.descriptor.id }
+                        onClick = {
+                            selectedModelId = PhotoModelCatalog.realEsrGeneralX4V3.descriptor.id
+                            modelInstalled = false
+                            modelProgress = null
+                            modelStatus = "Verificando modelo…"
+                        }
                     ) { Text(if (selectedModelId == PhotoModelCatalog.realEsrGeneralX4V3.descriptor.id) "✓ General rápido" else "General rápido") }
                     Button(
                         enabled = !modelDownloading && !modelValidating && !photoProcessing,
-                        onClick = { selectedModelId = PhotoModelCatalog.realEsrganX4Plus.descriptor.id }
+                        onClick = {
+                            selectedModelId = PhotoModelCatalog.realEsrganX4Plus.descriptor.id
+                            modelInstalled = false
+                            modelProgress = null
+                            modelStatus = "Verificando modelo…"
+                        }
                     ) { Text(if (selectedModelId == PhotoModelCatalog.realEsrganX4Plus.descriptor.id) "✓ x4plus detalhado" else "x4plus detalhado") }
                 }
+                Text(
+                    if (selectedModelId == PhotoModelCatalog.realEsrGeneralX4V3.descriptor.id)
+                        "Perfil equilibrado: modelo compacto para fotos do dia a dia; compare rostos e texturas antes de adotá-lo como resultado definitivo."
+                    else
+                        "Perfil de maior custo: mantém o Real-ESRGAN x4plus como referência de restauração mais pesada.",
+                    style = MaterialTheme.typography.bodySmall
+                )
                 Text(modelAsset.descriptor.displayName, style = MaterialTheme.typography.titleMedium)
                 Text("Super-resolução fotográfica 4x • ONNX FP32 • ${formatBytes(modelAsset.descriptor.downloadSizeBytes)}")
                 Text("RAM recomendada: pelo menos ${formatBytes(modelAsset.minimumRecommendedRamBytes)} • blocos de ${modelAsset.recommendedTileEdge}px")
