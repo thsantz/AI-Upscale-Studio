@@ -20,9 +20,15 @@ data class OnnxRuntimePolicy(
         fun forDevice(
             preference: AccelerationPreference,
             availableProcessors: Int,
-            sdkInt: Int = Build.VERSION.SDK_INT
+            sdkInt: Int = Build.VERSION.SDK_INT,
+            availableMemoryBytes: Long = Long.MAX_VALUE
         ): OnnxRuntimePolicy {
-            val threads = availableProcessors.coerceIn(1, 4)
+            val memoryThreadLimit = when {
+                availableMemoryBytes < 1536L * 1024L * 1024L -> 1
+                availableMemoryBytes < 3L * 1024L * 1024L * 1024L -> 2
+                else -> 4
+            }
+            val threads = availableProcessors.coerceIn(1, 4).coerceAtMost(memoryThreadLimit)
             val backend = when (preference) {
                 AccelerationPreference.CPU_ONLY -> OnnxExecutionBackend.CPU
                 AccelerationPreference.GPU_PREFERRED -> if (sdkInt >= Build.VERSION_CODES.O_MR1) OnnxExecutionBackend.NNAPI else OnnxExecutionBackend.CPU
@@ -46,7 +52,8 @@ object OnnxModelRuntime {
         privateModelsDirectory: File,
         expectedSha256: String,
         preference: AccelerationPreference,
-        availableProcessors: Int = Runtime.getRuntime().availableProcessors()
+        availableProcessors: Int = Runtime.getRuntime().availableProcessors(),
+        availableMemoryBytes: Long = Long.MAX_VALUE
     ): OnnxModelSession = withContext(Dispatchers.IO) {
         require(expectedSha256.matches(Regex("[a-fA-F0-9]{64}"))) {
             "O SHA-256 esperado deve conter 64 caracteres hexadecimais."
@@ -64,7 +71,11 @@ object OnnxModelRuntime {
             "A verificação SHA-256 do modelo falhou."
         }
 
-        val policy = OnnxRuntimePolicy.forDevice(preference, availableProcessors)
+        val policy = OnnxRuntimePolicy.forDevice(
+            preference = preference,
+            availableProcessors = availableProcessors,
+            availableMemoryBytes = availableMemoryBytes
+        )
         val environment = OrtEnvironment.getEnvironment()
         try {
             createSession(environment, modelFile, policy)
