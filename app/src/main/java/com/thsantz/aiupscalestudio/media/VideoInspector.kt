@@ -36,6 +36,12 @@ data class VideoInspection(
 
     companion object {
         val SUPPORTED_SCALES = setOf(2, 3, 4, 5)
+
+        internal fun resolveDurationMs(trackDurationUs: Long?, retrieverDurationMs: Long?): Long {
+            val trackMs = trackDurationUs?.takeIf { it > 0L }?.div(1_000L) ?: 0L
+            val fallbackMs = retrieverDurationMs?.takeIf { it > 0L } ?: 0L
+            return if (trackMs > 0L) trackMs else fallbackMs
+        }
     }
 }
 
@@ -61,20 +67,23 @@ object VideoInspector {
         val video = videoFormat
         val width = video?.intOrNull(MediaFormat.KEY_WIDTH) ?: 0
         val height = video?.intOrNull(MediaFormat.KEY_HEIGHT) ?: 0
-        val durationUs = video?.longOrNull(MediaFormat.KEY_DURATION) ?: 0L
-        val durationMs = durationUs / 1_000L
+        val trackDurationUs = video?.longOrNull(MediaFormat.KEY_DURATION)
 
-        // MediaExtractor exposes track dimensions and codecs. Retriever is used only for
-        // container rotation, which is not consistently included in MediaFormat.
-        val rotation = runCatching {
-            MediaMetadataRetriever().useRetriever(context, uri)
-        }.getOrDefault(0)
+        // Some document providers omit KEY_DURATION from the track format. Read
+        // container duration and rotation together as a fallback, releasing promptly.
+        val containerMetadata = runCatching {
+            readContainerMetadata(context, uri)
+        }.getOrDefault(ContainerMetadata(null, 0))
+        val durationMs = VideoInspection.resolveDurationMs(
+            trackDurationUs,
+            containerMetadata.durationMs
+        )
 
         return VideoInspection(
             width = width,
             height = height,
             durationMs = durationMs,
-            rotationDegrees = ((rotation % 360) + 360) % 360,
+            rotationDegrees = ((containerMetadata.rotationDegrees % 360) + 360) % 360,
             mimeType = video?.getStringOrNull(MediaFormat.KEY_MIME),
             bitrate = video?.intOrNull(MediaFormat.KEY_BIT_RATE)?.toLong(),
             hasVideo = video != null && width > 0 && height > 0,
@@ -88,6 +97,25 @@ object VideoInspector {
         )
     }
 
+    private data class ContainerMetadata(val durationMs: Long?, val rotationDegrees: Int)
+
+    private fun readContainerMetadata(context: Context, uri: Uri): ContainerMetadata {
+        val retriever = MediaMetadataRetriever()
+        return try {
+            retriever.setDataSource(context, uri)
+            ContainerMetadata(
+                durationMs = retriever.extractMetadata(
+                    MediaMetadataRetriever.METADATA_KEY_DURATION
+                )?.toLongOrNull(),
+                rotationDegrees = retriever.extractMetadata(
+                    MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION
+                )?.toIntOrNull() ?: 0
+            )
+        } finally {
+            retriever.release()
+        }
+    }
+
     private fun MediaFormat.intOrNull(key: String): Int? =
         if (containsKey(key)) runCatching { getInteger(key) }.getOrNull() else null
 
@@ -96,13 +124,4 @@ object VideoInspector {
 
     private fun MediaFormat.getStringOrNull(key: String): String? =
         if (containsKey(key)) runCatching { getString(key) }.getOrNull() else null
-
-    private fun MediaMetadataRetriever.useRetriever(context: Context, uri: Uri): Int {
-        return try {
-            setDataSource(context, uri)
-            extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)?.toIntOrNull() ?: 0
-        } finally {
-            release()
-        }
-    }
 }
