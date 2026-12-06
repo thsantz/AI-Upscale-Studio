@@ -8,13 +8,17 @@ class AdaptiveTilePolicyTest {
         assertEquals(64, AdaptiveTilePolicy.choose(1L * GIB, 128))
     }
 
-    @Test fun memoryAroundOnePointSevenGibUsesNinetySixPixelTile() {
+    @Test fun galaxyS23MemoryHeadroomUsesFullModelTile() {
         // Galaxy S23 report: 1,853,448,192 bytes available after loading the model.
-        assertEquals(96, AdaptiveTilePolicy.choose(1_853_448_192L, 128))
+        assertEquals(128, AdaptiveTilePolicy.choose(1_853_448_192L, 128))
     }
 
-    @Test fun moderateFreeMemoryUsesConservativeTile() {
-        assertEquals(96, AdaptiveTilePolicy.choose(2L * GIB, 128))
+    @Test fun borderlineMemoryUsesNinetySixPixelTile() {
+        assertEquals(96, AdaptiveTilePolicy.choose(1_700L * MIB, 128))
+    }
+
+    @Test fun moderateFreeMemoryUsesFullModelTileWhenThermalsAreNormal() {
+        assertEquals(128, AdaptiveTilePolicy.choose(2L * GIB, 128))
     }
 
     @Test fun highFreeMemoryUsesModelRecommendedTile() {
