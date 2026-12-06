@@ -69,12 +69,12 @@ object ImageDecoder {
         val matrix = Matrix()
         val values = when (orientation) {
             ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> floatArrayOf(-1f, 0f, preview.width.toFloat(), 0f, 1f, 0f, 0f, 0f, 1f)
-            ExifInterface.ORIENTATION_ROTATE_180 -> floatArrayOf(-1f, 0f, decoded.width.toFloat(), 0f, -1f, preview.height.toFloat(), 0f, 0f, 1f)
-            ExifInterface.ORIENTATION_FLIP_VERTICAL -> floatArrayOf(1f, 0f, 0f, 0f, -1f, decoded.height.toFloat(), 0f, 0f, 1f)
+            ExifInterface.ORIENTATION_ROTATE_180 -> floatArrayOf(-1f, 0f, preview.width.toFloat(), 0f, -1f, preview.height.toFloat(), 0f, 0f, 1f)
+            ExifInterface.ORIENTATION_FLIP_VERTICAL -> floatArrayOf(1f, 0f, 0f, 0f, -1f, preview.height.toFloat(), 0f, 0f, 1f)
             ExifInterface.ORIENTATION_TRANSPOSE -> floatArrayOf(0f, 1f, 0f, 0f, 1f, 0f, 0f, 0f, 1f)
-            ExifInterface.ORIENTATION_ROTATE_90 -> floatArrayOf(0f, -1f, decoded.height.toFloat(), 1f, 0f, 0f, 0f, 0f, 1f)
-            ExifInterface.ORIENTATION_TRANSVERSE -> floatArrayOf(0f, -1f, decoded.height.toFloat(), -1f, 0f, decoded.width.toFloat(), 0f, 0f, 1f)
-            ExifInterface.ORIENTATION_ROTATE_270 -> floatArrayOf(0f, 1f, 0f, -1f, 0f, decoded.width.toFloat(), 0f, 0f, 1f)
+            ExifInterface.ORIENTATION_ROTATE_90 -> floatArrayOf(0f, -1f, preview.height.toFloat(), 1f, 0f, 0f, 0f, 0f, 1f)
+            ExifInterface.ORIENTATION_TRANSVERSE -> floatArrayOf(0f, -1f, preview.height.toFloat(), -1f, 0f, preview.width.toFloat(), 0f, 0f, 1f)
+            ExifInterface.ORIENTATION_ROTATE_270 -> floatArrayOf(0f, 1f, 0f, -1f, 0f, preview.width.toFloat(), 0f, 0f, 1f)
             else -> null
         }
         if (values == null) {
