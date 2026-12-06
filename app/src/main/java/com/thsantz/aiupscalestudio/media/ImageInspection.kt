@@ -39,14 +39,26 @@ object ImageInspector {
                     }
                 }
 
-            val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            val boundsStream = resolver.openInputStream(uri)
-                ?: throw IllegalArgumentException("Não foi possível abrir a imagem selecionada.")
-            boundsStream.use { BitmapFactory.decodeStream(it, null, options) }
+            val (boundsBitmap, options) = resolver.decodeImageWithFallback(uri) {
+                BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            }
+            if (options.outWidth <= 0 || options.outHeight <= 0) {
+                throw IllegalArgumentException(
+                    if (boundsBitmap == null) {
+                        "Não foi possível ler a imagem pelo provedor. Salve uma cópia no aparelho e tente novamente."
+                    } else {
+                        "O arquivo não contém dimensões de imagem válidas."
+                    }
+                )
+            }
 
-            val exifOrientation = resolver.openInputStream(uri)?.use { stream ->
-                runCatching { ExifInterface(stream).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL) }
-                    .getOrDefault(ExifInterface.ORIENTATION_NORMAL)
+            val exifOrientation = resolver.openImageInputStream(uri)?.use { stream ->
+                runCatching {
+                    ExifInterface(stream).getAttributeInt(
+                        ExifInterface.TAG_ORIENTATION,
+                        ExifInterface.ORIENTATION_NORMAL
+                    )
+                }.getOrDefault(ExifInterface.ORIENTATION_NORMAL)
             } ?: ExifInterface.ORIENTATION_NORMAL
             val isMirrored = exifOrientation in setOf(
                 ExifInterface.ORIENTATION_FLIP_HORIZONTAL,
