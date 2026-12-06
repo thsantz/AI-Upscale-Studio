@@ -158,9 +158,7 @@ object PortraitPreserveProcessor {
                         val distance = sqrt(normalizedX * normalizedX + normalizedY * normalizedY)
                         if (distance >= 1f) continue
                         // Feather the oval boundary to avoid visible mask edges.
-                        val feather = ((1f - distance) / FEATHER_WIDTH).coerceIn(0f, 1f)
-                        val smoothFeather = feather * feather * (3f - 2f * feather)
-                        val amount = blendStrength * smoothFeather
+                        val amount = featheredBlendAmount(distance, blendStrength)
                         if (amount <= 0f) continue
                         aiRow[x] = blend(aiRow[x], sourceRow[x], amount)
                     }
@@ -174,6 +172,18 @@ object PortraitPreserveProcessor {
 
         return Result(regions.size, applied, blendStrength,
             if (applied == 0) "face regions were outside output bounds" else null)
+    }
+
+    /**
+     * Pure mask function, exposed for deterministic unit tests.
+     * Returns zero outside the face oval and never exceeds the requested strength.
+     */
+    internal fun featheredBlendAmount(distanceFromCenter: Float, strength: Float): Float {
+        require(strength in 0f..MAX_BLEND_STRENGTH)
+        if (!distanceFromCenter.isFinite() || distanceFromCenter >= 1f) return 0f
+        val feather = ((1f - distanceFromCenter) / FEATHER_WIDTH).coerceIn(0f, 1f)
+        val smoothFeather = feather * feather * (3f - 2f * feather)
+        return strength * smoothFeather
     }
 
     private fun blend(ai: Int, source: Int, amount: Float): Int {
