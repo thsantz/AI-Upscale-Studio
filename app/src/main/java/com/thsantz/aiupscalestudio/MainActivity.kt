@@ -68,6 +68,10 @@ import com.thsantz.aiupscalestudio.media.ImageInspector
 import com.thsantz.aiupscalestudio.media.ImageDecoder
 import com.thsantz.aiupscalestudio.media.VideoInspection
 import com.thsantz.aiupscalestudio.media.VideoInspector
+import com.thsantz.aiupscalestudio.media.VideoDecoderInspector
+import com.thsantz.aiupscalestudio.media.VideoDecoderCapability
+import com.thsantz.aiupscalestudio.media.VideoEncoderInspector
+import com.thsantz.aiupscalestudio.media.VideoEncoderCapability
 import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -113,6 +117,9 @@ private fun StudioHome() {
     var selectedMediaType by remember { mutableStateOf<String?>(null) }
     var imageInspection by remember { mutableStateOf<ImageInspection?>(null) }
     var videoInspection by remember { mutableStateOf<VideoInspection?>(null) }
+    var videoDecoders by remember { mutableStateOf<List<VideoDecoderCapability>>(emptyList()) }
+    var h264Encoders by remember { mutableStateOf<List<VideoEncoderCapability>>(emptyList()) }
+    var codecInspectionStatus by remember { mutableStateOf("Aguardando análise do vídeo.") }
     var inspectionError by remember { mutableStateOf<String?>(null) }
     var previewBitmap by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
     var processedPreviewBitmap by remember { mutableStateOf<Bitmap?>(null) }
@@ -142,6 +149,9 @@ private fun StudioHome() {
     LaunchedEffect(selectedMedia, selectedMediaType) {
         imageInspection = null
         videoInspection = null
+        videoDecoders = emptyList()
+        h264Encoders = emptyList()
+        codecInspectionStatus = "Aguardando análise do vídeo."
         inspectionError = null
         previewBitmap = null
         val uri = selectedMedia
@@ -181,6 +191,26 @@ private fun StudioHome() {
         }
     }
 
+    LaunchedEffect(videoInspection) {
+        val info = videoInspection
+        if (info != null && info.isValid) {
+            codecInspectionStatus = "Consultando codecs disponíveis…"
+            try {
+                val results = withContext(Dispatchers.IO) {
+                    val decoders = info.mimeType?.let(VideoDecoderInspector::findDecoders).orEmpty()
+                    val encoders = VideoEncoderInspector.findH264Encoders()
+                    decoders to encoders
+                }
+                videoDecoders = results.first
+                h264Encoders = results.second
+                codecInspectionStatus = "Consulta de codecs concluída."
+                AppOperationLog.record(context, "Capacidades de codecs consultadas", "source=${info.mimeType}; decoders=${results.first.size}; hardwareDecoders=${results.first.count { it.isHardwareAccelerated }}; h264Encoders=${results.second.size}; hardwareEncoders=${results.second.count { it.isHardwareAccelerated }}")
+            } catch (error: Exception) {
+                codecInspectionStatus = "Não foi possível consultar codecs: ${error.message ?: "erro desconhecido"}"
+                AppOperationLog.record(context, "Falha ao consultar codecs de vídeo", error = error)
+            }
+        }
+    }
     fun retainSelection(uri: Uri?, type: String) {
         if (uri == null) return
         AppOperationLog.record(context, "Arquivo selecionado", "type=$type authority=${uri.authority ?: "unknown"}")
@@ -314,6 +344,18 @@ private fun StudioHome() {
                             Text("Saída estimada em 4×: ${runCatching { val size = info.outputDimensions(); "${size.first} × ${size.second}" }.getOrElse { "indisponível" }}")
                             Text("Plano inicial 2×: ${runCatching { val plan = com.thsantz.aiupscalestudio.media.VideoProcessingPlan.create(info, scale = 2); "${plan.outputWidth} × ${plan.outputHeight} • ${String.format("%.1f", plan.frameRate)} FPS • bitrate ${formatBytes(plan.outputBitrate.toLong() / 8)}/s" }.getOrElse { it.message ?: "não disponível" }}")
                             Text("Memória bruta estimada por quadro: ${runCatching { val plan = com.thsantz.aiupscalestudio.media.VideoProcessingPlan.create(info, scale = 2); "entrada ${formatBytes(plan.estimatedDecodedFrameBytes)} • saída ${formatBytes(plan.estimatedOutputFrameBytes)}" }.getOrElse { "não calculada" }}")
+                            Text("Compatibilidade de codecs", style = MaterialTheme.typography.titleMedium)
+                            Text(codecInspectionStatus, style = MaterialTheme.typography.bodySmall)
+                            val compatibleDecoder = videoDecoders.firstOrNull { it.supports(info.width, info.height, info.frameRate?.toDouble() ?: 30.0) }
+                            Text("Decodificador de entrada: " + (compatibleDecoder?.let {
+                                "${it.codecName} • ${if (it.isHardwareAccelerated) "hardware" else if (it.isSoftwareOnly) "software" else "aceleração não classificada"}"
+                            } ?: if (videoDecoders.isEmpty()) "não identificado" else "nenhum listado confirmou as dimensões/FPS"))
+                            val planned = runCatching { com.thsantz.aiupscalestudio.media.VideoProcessingPlan.create(info, scale = 2) }.getOrNull()
+                            val compatibleEncoder = planned?.let { plan -> h264Encoders.firstOrNull { it.supports(plan.outputWidth, plan.outputHeight, plan.frameRate) } }
+                            Text("Codificador H.264 para saída 2×: " + (compatibleEncoder?.let {
+                                "${it.codecName} • ${if (it.isHardwareAccelerated) "hardware" else if (it.isSoftwareOnly) "software" else "aceleração não classificada"}"
+                            } ?: if (h264Encoders.isEmpty()) "não encontrado" else "nenhum listado confirmou dimensões/FPS"))
+                            Text("A compatibilidade é uma pré-verificação; o Android ainda precisa aceitar a configuração real do codec.", style = MaterialTheme.typography.bodySmall)
                             Text("Planejamento concluído; decodificação, upscale e exportação ainda não estão disponíveis.", style = MaterialTheme.typography.bodySmall)
                         } else if (inspectionError != null) {
                             Text("Não foi possível analisar: $inspectionError", style = MaterialTheme.typography.bodySmall)
