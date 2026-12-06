@@ -1,12 +1,11 @@
 package com.thsantz.aiupscalestudio.media
 
-import android.content.ContentResolver
+import android.content.Context
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 
 /**
- * Lightweight, streaming-safe metadata inspection for the future video pipeline.
- * This class does not decode frames or allocate a bitmap.
+ * Lightweight video metadata inspection. It does not decode frames or allocate bitmaps.
  */
 data class VideoInspection(
     val width: Int,
@@ -15,22 +14,16 @@ data class VideoInspection(
     val rotationDegrees: Int,
     val mimeType: String?,
     val bitrate: Long?,
-    val frameRate: Float?,
     val hasVideo: Boolean,
-    val hasAudio: Boolean
+    val hasAudio: Boolean?
 ) {
     val durationSeconds: Double get() = durationMs.coerceAtLeast(0L) / 1000.0
     val isPortrait: Boolean get() = height > width
     val isValid: Boolean get() = hasVideo && width > 0 && height > 0 && durationMs > 0L
 
-    fun recommendedOutputWidth(scale: Int = 4): Int {
+    fun outputDimensions(scale: Int = 4): Pair<Int, Int> {
         require(scale in SUPPORTED_SCALES)
-        return Math.multiplyExact(width, scale)
-    }
-
-    fun recommendedOutputHeight(scale: Int = 4): Int {
-        require(scale in SUPPORTED_SCALES)
-        return Math.multiplyExact(height, scale)
+        return Math.multiplyExact(width, scale) to Math.multiplyExact(height, scale)
     }
 
     companion object {
@@ -39,10 +32,10 @@ data class VideoInspection(
 }
 
 object VideoInspector {
-    fun inspect(contentResolver: ContentResolver, uri: Uri): VideoInspection {
+    fun inspect(context: Context, uri: Uri): VideoInspection {
         val retriever = MediaMetadataRetriever()
         try {
-            retriever.setDataSource(VideoDataSource(contentResolver, uri))
+            retriever.setDataSource(context, uri)
             fun metadata(key: Int): String? = retriever.extractMetadata(key)
             val width = metadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull() ?: 0
             val height = metadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull() ?: 0
@@ -50,11 +43,9 @@ object VideoInspector {
             val rotation = metadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)?.toIntOrNull() ?: 0
             val mime = metadata(MediaMetadataRetriever.METADATA_KEY_MIMETYPE)
             val bitrate = metadata(MediaMetadataRetriever.METADATA_KEY_BITRATE)?.toLongOrNull()
-            val frameRate = metadata(MediaDataSourceKeys.FRAME_RATE)?.toFloatOrNull()
-            val hasVideo = width > 0 && height > 0
-            // Track-presence metadata is not consistently exposed by MediaMetadataRetriever.
-            // Do not guess: unknown is represented as false until MediaExtractor inspection exists.
-            val hasAudio = false
+            // null means this Android/provider combination did not expose track metadata.
+            val audioFlag = metadata(MediaMetadataRetriever.METADATA_KEY_HAS_AUDIO)
+            val hasAudio = audioFlag?.let { it == "yes" || it == "1" }
             return VideoInspection(
                 width = width,
                 height = height,
@@ -62,41 +53,11 @@ object VideoInspector {
                 rotationDegrees = ((rotation % 360) + 360) % 360,
                 mimeType = mime,
                 bitrate = bitrate,
-                frameRate = frameRate,
-                hasVideo = hasVideo,
+                hasVideo = width > 0 && height > 0,
                 hasAudio = hasAudio
             )
         } finally {
             retriever.release()
         }
-    }
-
-    private object VideoDataSource {
-        operator fun invoke(resolver: ContentResolver, uri: Uri): android.media.MediaDataSource {
-            val descriptor = resolver.openAssetFileDescriptor(uri, "r")
-                ?: throw IllegalArgumentException("Não foi possível abrir o vídeo selecionado.")
-            return object : android.media.MediaDataSource() {
-                private val file = java.io.FileInputStream(descriptor.fileDescriptor)
-                private val offset = descriptor.startOffset
-                private val length = descriptor.length
-                override fun readAt(position: Long, buffer: ByteArray, offsetInBuffer: Int, size: Int): Int {
-                    if (position >= length && length >= 0) return -1
-                    val available = if (length >= 0) minOf(size.toLong(), length - position).toInt() else size
-                    synchronized(file) {
-                        file.channel.position(offset + position)
-                        return file.read(buffer, offsetInBuffer, available)
-                    }
-                }
-                override fun getSize(): Long = length
-                override fun close() {
-                    try { file.close() } finally { descriptor.close() }
-                }
-            }
-        }
-    }
-
-    private object MediaDataSourceKeys {
-        // Optional vendor/container metadata key. Most providers return null.
-        const val FRAME_RATE = 25
     }
 }
