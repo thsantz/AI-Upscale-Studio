@@ -158,7 +158,7 @@ object TiledImagePipeline {
                     throw failure
                 } finally {
                     try {
-                        releaseDistinct(listOf(core, upscaled, decoded), release)
+                        releaseDistinct(core, upscaled, decoded, release)
                     } catch (releaseFailure: Throwable) {
                         val originalFailure = tileFailure
                         if (originalFailure != null) {
@@ -190,19 +190,44 @@ object TiledImagePipeline {
     private fun upscaledDimension(value: Int, scale: Int): Int =
         Math.multiplyExact(value, scale)
 
-    private fun <T> releaseDistinct(items: List<T?>, release: (T) -> Unit) {
-        val released = java.util.IdentityHashMap<T, Boolean>()
+    /**
+     * Releases at most three distinct tile objects without allocating a temporary
+     * list or identity map for every tile in a large image.
+     */
+    private fun <T> releaseDistinct(
+        first: T?,
+        second: T?,
+        third: T?,
+        release: (T) -> Unit
+    ) {
         var firstFailure: Throwable? = null
-        for (item in items) {
-            if (item != null && released.put(item, true) == null) {
-                try {
-                    release(item)
-                } catch (failure: Throwable) {
-                    val first = firstFailure
-                    if (first == null) firstFailure = failure else if (first !== failure) first.addSuppressed(failure)
-                }
+
+        if (first != null) {
+            try {
+                release(first)
+            } catch (failure: Throwable) {
+                firstFailure = failure
             }
         }
+        if (second != null && second !== first) {
+            try {
+                release(second)
+            } catch (failure: Throwable) {
+                val original = firstFailure
+                if (original == null) firstFailure = failure
+                else if (original !== failure) original.addSuppressed(failure)
+            }
+        }
+        if (third != null && third !== first && third !== second) {
+            try {
+                release(third)
+            } catch (failure: Throwable) {
+                val original = firstFailure
+                if (original == null) firstFailure = failure
+                else if (original !== failure) original.addSuppressed(failure)
+            }
+        }
+
         firstFailure?.let { throw it }
     }
 }
