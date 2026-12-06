@@ -51,7 +51,11 @@ object VideoEncoderInspector {
             .asSequence()
             .filter { it.isEncoder }
             .mapNotNull { info -> capabilityOrNull(info, MIME_H264) }
-            .sortedWith(\n                compareByDescending<VideoEncoderCapability> { it.isHardwareAccelerated }\n                    .thenByDescending { it.isVendor }\n                    .thenBy { it.isSoftwareOnly }\n            )
+            .sortedWith(
+                compareByDescending<VideoEncoderCapability> { it.isHardwareAccelerated }
+                    .thenByDescending { it.isVendor }
+                    .thenBy { it.isSoftwareOnly }
+            )
             .toList()
     }
 
