@@ -306,9 +306,11 @@ private fun StudioHome() {
                             Text("Análise do vídeo", style = MaterialTheme.typography.titleMedium)
                             Text("Resolução: ${info.width} × ${info.height}${if (info.isPortrait) " • vertical" else " • horizontal"}")
                             Text("Duração: ${info.durationSeconds.toInt()} s")
-                            Text("Formato: ${info.mimeType ?: "não identificado"}")
+                            Text("Codec de vídeo: ${info.videoCodec ?: info.mimeType ?: "não identificado"}")
                             Text("Bitrate: ${info.bitrate?.let { formatBytes(it / 8) + "/s" } ?: "não informado"}")
-                            Text("Áudio: ${when (info.hasAudio) { true -> "detectado"; false -> "não detectado"; null -> "não informado pelo sistema" }}")
+                            Text("Áudio: ${when (info.hasAudio) { true -> info.audioCodec ?: "detectado"; false -> "não detectado"; null -> "não informado pelo sistema" }}")
+                            Text("Taxa de quadros: ${info.frameRate?.let { "${String.format("%.2f", it)} FPS" } ?: "não informada"}")
+                            Text("Metadados de cor: ${info.colorStandard?.let { "padrão $it" } ?: "padrão não informado"} • ${info.colorTransfer?.let { "transferência $it" } ?: "transferência não informada"} • ${info.colorRange?.let { "faixa $it" } ?: "faixa não informada"}")
                             Text("Saída estimada em 4×: ${runCatching { val size = info.outputDimensions(); "${size.first} × ${size.second}" }.getOrElse { "indisponível" }}")
                             Text("A inspeção está pronta; decodificação e exportação ainda não estão disponíveis.", style = MaterialTheme.typography.bodySmall)
                         } else if (inspectionError != null) {
