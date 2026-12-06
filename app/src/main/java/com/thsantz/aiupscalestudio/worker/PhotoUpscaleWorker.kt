@@ -351,13 +351,26 @@ class PhotoUpscaleWorker(
                 AppOperationLog.record(applicationContext, "Checkpoint preservado", "workId=$id reason=$reason directory=${resumeDirectory.name}")
             }
             if (!exportCompleted && !shouldRetryExport) {
-                runCatching { applicationContext.contentResolver.delete(output, null, null) }
-                    .onSuccess { deleted ->
-                        AppOperationLog.record(applicationContext, "Limpeza do destino após falha/cancelamento", "deletedRows=$deleted")
-                    }
-                    .onFailure { error ->
-                        AppOperationLog.record(applicationContext, "Falha ao limpar destino parcial", "workId=$id outputAuthority=${output.authority ?: "unknown"}", error)
-                    }
+                // ACTION_CREATE_DOCUMENT providers are not required to support delete().
+                // Opening with mode "w" truncates a partially written document where supported.
+                runCatching {
+                    applicationContext.contentResolver.openOutputStream(output, "w")
+                        ?.use { it.flush() }
+                        ?: throw IOException("O provedor não permitiu limpar o conteúdo parcial.")
+                }.onSuccess {
+                    AppOperationLog.record(
+                        applicationContext,
+                        "Conteúdo parcial do destino limpo",
+                        "workId=$id outputAuthority=${output.authority ?: "unknown"}; documento mantido vazio porque delete() pode não ser suportado"
+                    )
+                }.onFailure { error ->
+                    AppOperationLog.record(
+                        applicationContext,
+                        "Não foi possível limpar o destino parcial",
+                        "workId=$id outputAuthority=${output.authority ?: "unknown"}",
+                        error
+                    )
+                }
             }
             AppOperationLog.record(applicationContext, "Finalização do worker", "workId=$id stage=$stage exportCompleted=$exportCompleted")
         }
