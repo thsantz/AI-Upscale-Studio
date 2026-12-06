@@ -8,12 +8,12 @@ class AdaptiveTilePolicyTest {
         assertEquals(64, AdaptiveTilePolicy.choose(1L * GIB, 128))
     }
 
-    @Test fun moderateFreeMemoryUsesConservativeTile() {
-        assertEquals(96, AdaptiveTilePolicy.choose(2L * GIB, 128))
+    @Test fun lowMemoryUsesConservativeTile() {
+        assertEquals(96, AdaptiveTilePolicy.choose(1600L * MIB, 128))
     }
 
-    @Test fun highFreeMemoryUsesModelRecommendedTile() {
-        assertEquals(128, AdaptiveTilePolicy.choose(3L * GIB, 128))
+    @Test fun healthyPostModelMemoryUsesModelRecommendedTile() {
+        assertEquals(128, AdaptiveTilePolicy.choose(2L * GIB, 128))
     }
 
     @Test fun recommendationBelowNinetySixIsNeverExceeded() {
@@ -37,5 +37,8 @@ class AdaptiveTilePolicyTest {
         AdaptiveTilePolicy.choose(2L * GIB, 128, minimumTileEdge = 32)
     }
 
-    companion object { private const val GIB = 1024L * 1024L * 1024L }
+    companion object {
+        private const val MIB = 1024L * 1024L
+        private const val GIB = 1024L * MIB
+    }
 }
