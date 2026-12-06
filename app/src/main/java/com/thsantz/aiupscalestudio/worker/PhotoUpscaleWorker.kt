@@ -22,6 +22,12 @@ import com.thsantz.aiupscalestudio.media.PhotoTileResumeConfig
 import com.thsantz.aiupscalestudio.media.TileTiming
 import com.thsantz.aiupscalestudio.diagnostics.AppOperationLog
 import java.io.File
+import java.io.IOException
+import java.security.MessageDigest
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 
@@ -65,12 +71,20 @@ class PhotoUpscaleWorker(
         var wasCancelled = false
         var shouldRetryExport = false
         val resumeDirectory = File(applicationContext.filesDir, "upscale_jobs/$id")
-        val resumeConfig = PhotoTileResumeConfig(
-            directory = resumeDirectory,
-            sourceFingerprint = sourceFingerprint(input),
-            modelSha256 = assetSha256(),
-        )
         return try {
+            stage = "verificação da identidade da imagem"
+            setProgress(workDataOf(KEY_PERCENT to 0, KEY_STATUS to "Verificando arquivo de entrada…"))
+            val sourceHash = sourceFingerprint(input)
+            AppOperationLog.record(
+                applicationContext,
+                "Identidade do arquivo de entrada validada",
+                "sha256=$sourceHash uriAuthority=${input.authority ?: "unknown"}"
+            )
+            val resumeConfig = PhotoTileResumeConfig(
+                directory = resumeDirectory,
+                sourceFingerprint = sourceHash,
+                modelSha256 = assetSha256()
+            )
             stage = "verificação do modelo e escala"
             val asset = PhotoModelCatalog.realEsrganX4Plus
             require(scale == 4) {
@@ -316,26 +330,25 @@ class PhotoUpscaleWorker(
         }
     }
 
-    private fun sourceFingerprint(uri: Uri): String {
-        var size = -1L
-        var modified = -1L
-        runCatching {
-            applicationContext.contentResolver.query(
-                uri,
-                arrayOf(android.provider.OpenableColumns.SIZE, android.provider.DocumentsContract.Document.COLUMN_LAST_MODIFIED),
-                null,
-                null,
-                null
-            )?.use { cursor ->
-                if (cursor.moveToFirst()) {
-                    val sizeIndex = cursor.getColumnIndex(android.provider.OpenableColumns.SIZE)
-                    val modifiedIndex = cursor.getColumnIndex(android.provider.DocumentsContract.Document.COLUMN_LAST_MODIFIED)
-                    if (sizeIndex >= 0 && !cursor.isNull(sizeIndex)) size = cursor.getLong(sizeIndex)
-                    if (modifiedIndex >= 0 && !cursor.isNull(modifiedIndex)) modified = cursor.getLong(modifiedIndex)
-                }
+    /**
+     * Hashes the actual source bytes so a changed image can never inherit old tile checkpoints
+     * merely because its URI, size and modification time happen to match.
+     */
+    private suspend fun sourceFingerprint(uri: Uri): String = withContext(Dispatchers.IO) {
+        val digest = MessageDigest.getInstance("SHA-256")
+        digest.update(uri.toString().toByteArray(Charsets.UTF_8))
+        val input = applicationContext.contentResolver.openInputStream(uri)
+            ?: throw IOException("Não foi possível ler a imagem para validar sua identidade.")
+        input.use { stream ->
+            val buffer = ByteArray(64 * 1024)
+            while (true) {
+                currentCoroutineContext().ensureActive()
+                val count = stream.read(buffer)
+                if (count < 0) break
+                if (count > 0) digest.update(buffer, 0, count)
             }
         }
-        return "${uri}|size=${size}|modified=${modified}"
+        digest.digest().joinToString("") { "%02x".format(it) }
     }
 
     private fun assetSha256(): String = PhotoModelCatalog.realEsrganX4Plus.remote.expectedSha256
