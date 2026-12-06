@@ -61,6 +61,7 @@ import com.thsantz.aiupscalestudio.media.RgbaPreviewDecoder
 import com.thsantz.aiupscalestudio.ai.OnnxModelDownloader
 import com.thsantz.aiupscalestudio.ai.PhotoModelCatalog
 import com.thsantz.aiupscalestudio.device.DeviceProfileInspector
+import com.thsantz.aiupscalestudio.device.DeviceAccelerationPolicy
 import com.thsantz.aiupscalestudio.device.ProcessingAdvisor
 import com.thsantz.aiupscalestudio.media.ImageInspection
 import com.thsantz.aiupscalestudio.media.ImageInspector
