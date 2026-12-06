@@ -12,12 +12,7 @@ data class PhotoOnnxModelAsset(
     val minimumRecommendedRamBytes: Long
 )
 
-/**
- * First catalog entry: official Real-ESRGAN x4plus weights exported to ONNX.
- *
- * The model card documents a float32 NCHW RGB input named "input", an output named
- * "output", dynamic spatial dimensions and a 4x output in the 0..1 range.
- */
+/** Verified photo models sharing the same NCHW RGB float32 inference contract. */
 object PhotoModelCatalog {
     val realEsrganX4Plus = PhotoOnnxModelAsset(
         descriptor = ModelDescriptor(
@@ -48,10 +43,54 @@ object PhotoModelCatalog {
             outputBias = 0f
         ),
         recommendedTileEdge = 128,
-        // 16px keeps overlap valid even when thermal/memory policy selects 64px tiles.
         tileOverlap = 16,
         minimumRecommendedRamBytes = 4L * 1024L * 1024L * 1024L
     )
 
-    fun availablePhotoModels(): List<PhotoOnnxModelAsset> = listOf(realEsrganX4Plus)
+    /**
+     * Compact general-photo model exported from the official Real-ESRGAN x4v3
+     * checkpoint. Its dynamic NCHW RGB input and 4x output match our ONNX adapter.
+     * The pinned revision and SHA-256 protect against mutable model updates.
+     */
+    val realEsrGeneralX4V3 = PhotoOnnxModelAsset(
+        descriptor = ModelDescriptor(
+            id = "realesr-general-x4v3-onnx-fp32",
+            displayName = "Real-ESRGAN General x4v3",
+            version = "onnx-fbf48e9",
+            mediaKinds = setOf(MediaKind.PHOTO),
+            scaleFactors = setOf(4),
+            downloadSizeBytes = 4_870_000L,
+            licenseName = "BSD-3-Clause",
+            requiresNetworkDownload = true
+        ),
+        remote = RemoteOnnxModel(
+            id = "realesr-general-x4v3-onnx-fp32",
+            downloadUrl = "https://huggingface.co/Heliosoph/realesrgan-onnx/resolve/fbf48e9/realesr-general-x4v3.onnx",
+            fileName = "realesr-general-x4v3-fp32.onnx",
+            expectedSha256 = "09b757accd747d7e423c1d352b3e8f23e77cc5742d04bae958d4eb8082b76fa4",
+            maximumDownloadBytes = 12L * 1024L * 1024L
+        ),
+        tensorSpec = OnnxImageModelSpec(
+            inputName = "input",
+            outputName = "output",
+            scaleFactor = 4,
+            channelOrder = ModelChannelOrder.RGB,
+            inputScale = 1f / 255f,
+            inputBias = 0f,
+            outputScale = 255f,
+            outputBias = 0f
+        ),
+        recommendedTileEdge = 192,
+        tileOverlap = 16,
+        minimumRecommendedRamBytes = 3L * 1024L * 1024L * 1024L
+    )
+
+    val defaultPhotoModel: PhotoOnnxModelAsset = realEsrGeneralX4V3
+
+    fun availablePhotoModels(): List<PhotoOnnxModelAsset> =
+        listOf(realEsrGeneralX4V3, realEsrganX4Plus)
+
+    fun findById(id: String): PhotoOnnxModelAsset =
+        availablePhotoModels().firstOrNull { it.descriptor.id == id }
+            ?: throw IllegalArgumentException("Modelo fotográfico não reconhecido: $id")
 }
