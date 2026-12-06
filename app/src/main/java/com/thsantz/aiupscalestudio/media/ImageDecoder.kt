@@ -94,7 +94,7 @@ object ImageDecoder {
  * ContentResolver.openInputStream() returns null. Keep this fallback local to
  * the URI decoder so cloud/document providers get a second supported access path.
  */
-private fun ContentResolver.openImageInputStream(uri: Uri) =
+internal fun ContentResolver.openImageInputStream(uri: Uri) =
     runCatching { openInputStream(uri) }.getOrNull()
         ?: runCatching { openAssetFileDescriptor(uri, "r")?.createInputStream() }.getOrNull()
 
@@ -103,7 +103,7 @@ private fun ContentResolver.openImageInputStream(uri: Uri) =
  * that opens successfully but yields no decodable bitmap; in that case the
  * asset-descriptor route is still attempted with fresh decoder options.
  */
-private fun ContentResolver.decodeImageWithFallback(
+internal fun ContentResolver.decodeImageWithFallback(
     uri: Uri,
     optionsFactory: () -> BitmapFactory.Options
 ): Pair<Bitmap?, BitmapFactory.Options> {
