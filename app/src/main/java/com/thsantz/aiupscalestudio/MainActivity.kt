@@ -90,6 +90,9 @@ private fun StudioHome() {
     var modelProgress by remember { mutableStateOf<ModelDownloadProgress?>(null) }
     var modelStatus by remember { mutableStateOf("Verificando modelo…") }
     var benchmarkAcceleration by remember { mutableStateOf(AccelerationPreference.AUTOMATIC) }
+    var benchmarkHistory by remember {
+        mutableStateOf(AppOperationLog.snapshot(context).lineSequence().filter { it.contains("Benchmark ONNX concluído") }.takeLast(3).joinToString("\n"))
+    }
     var photoProcessing by remember { mutableStateOf(false) }
     var photoProgress by remember { mutableStateOf<TileProgress?>(null) }
     var photoStatus by remember { mutableStateOf("Selecione uma foto e instale o modelo para começar.") }
@@ -433,6 +436,10 @@ private fun StudioHome() {
                                     "Benchmark ONNX concluído",
                                     "input=${benchmarkEdge}x$benchmarkEdge output=${expectedOutputEdge}x$expectedOutputEdge warmup_ms=$warmupMs runs_ms=${measuredRunsMs.joinToString(",")} median_ms=$medianInferenceMs average_ms=$averageInferenceMs output_megapixels_per_second=${String.format("%.3f", medianThroughputMpxPerSecond)} requested_backend=$benchmarkAcceleration backend=$backend threads=${openedSession.intraOpThreads} available_memory_bytes=${benchmarkMemory.availMem} session_open_ms=$modelOpenMs total_benchmark_ms=$totalSmokeMs fallback=${openedSession.fallbackReason ?: "none"}; synthetic model-sized tile benchmark, not a full-photo timing"
                                 )
+                                benchmarkHistory = AppOperationLog.snapshot(context).lineSequence()
+                                    .filter { it.contains("Benchmark ONNX concluído") }
+                                    .takeLast(3)
+                                    .joinToString("\n")
                             } catch (cancelled: CancellationException) {
                                 throw cancelled
                             } catch (error: Exception) {
@@ -450,6 +457,11 @@ private fun StudioHome() {
                     Text(if (modelValidating) "Testando IA…" else "Testar IA neste aparelho")
                 }
                 if (modelValidating) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                if (benchmarkHistory.isNotBlank()) {
+                    Text("Últimos testes neste aparelho", style = MaterialTheme.typography.titleMedium)
+                    Text(benchmarkHistory, style = MaterialTheme.typography.bodySmall)
+                    Text("Compare testes feitos em condições térmicas e de bateria semelhantes. O resultado mede um tile sintético do modelo, não uma foto inteira.", style = MaterialTheme.typography.bodySmall)
+                }
             }
         }
 
