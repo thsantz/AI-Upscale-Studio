@@ -81,7 +81,7 @@ class PhotoTileProcessor(
                             tile.height - tile.cropTop - tile.cropBottom,
                             scale
                         )
-                        val actualChecksum = RawRgbaTileSink.checksumFileRegion(
+                        val actualChecksum = RawRgbaTileSink.checksumFileRegionCancellable(
                             file = checkNotNull(resumeOutput),
                             outputWidth = Math.multiplyExact(source.width, scale),
                             outputHeight = Math.multiplyExact(source.height, scale),
