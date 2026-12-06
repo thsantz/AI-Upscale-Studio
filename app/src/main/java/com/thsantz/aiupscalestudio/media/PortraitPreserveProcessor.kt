@@ -50,9 +50,17 @@ object PortraitPreserveProcessor {
         val detectionScale = min(1f, 1024f / maxDimension)
         val detectionWidth = max(1, (orientedSource.width * detectionScale).toInt())
         val detectionHeight = max(1, (orientedSource.height * detectionScale).toInt())
-        val detectionBitmap = Bitmap.createScaledBitmap(
+        val scaledDetection = Bitmap.createScaledBitmap(
             orientedSource, detectionWidth, detectionHeight, true
-        ).copy(Bitmap.Config.RGB_565, false)
+        )
+        val detectionBitmap = try {
+            scaledDetection.copy(Bitmap.Config.RGB_565, false)
+                ?: throw IllegalStateException("Não foi possível preparar a imagem para detecção facial.")
+        } finally {
+            if (scaledDetection !== orientedSource && !scaledDetection.isRecycled) {
+                scaledDetection.recycle()
+            }
+        }
 
         return try {
             val detector = FaceDetector(detectionWidth, detectionHeight, maxFaces)
