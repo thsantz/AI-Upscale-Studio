@@ -29,7 +29,13 @@ interface TileImageSink<T> {
     suspend fun begin(width: Int, height: Int)
     suspend fun writeCore(tile: T, outputLeft: Int, outputTop: Int)
     /** Flushes the current tile before its checkpoint may be persisted. */
-    suspend fun commitTile() = Unit
+    suspend fun commitTile(
+        tileIndex: Int,
+        outputLeft: Int,
+        outputTop: Int,
+        width: Int,
+        height: Int
+    ): Long? = null
     suspend fun finish()
     suspend fun abort()
 }
@@ -72,7 +78,7 @@ object TiledImagePipeline {
         onTileTiming: (TileTiming) -> Unit = {},
         onBeforeTile: suspend (completedTiles: Int, totalTiles: Int) -> Unit = { _, _ -> },
         completedTileIndices: Set<Int> = emptySet(),
-        onTileCommitted: suspend (tileIndex: Int) -> Unit = {}
+        onTileCommitted: suspend (tileIndex: Int, checksum: Long?) -> Unit = { _, _ -> }
     ) {
         require(scale in setOf(2, 4, 8)) { "Escala deve ser 2x, 4x ou 8x." }
         val tiles = ImageTilePlanner.plan(imageWidth, imageHeight, tileEdge, overlap)
@@ -131,8 +137,22 @@ object TiledImagePipeline {
                     sink.writeCore(core, outputLeft, outputTop)
                     writeNanos = System.nanoTime() - startedAt
                     currentCoroutineContext().ensureActive()
-                    sink.commitTile()
-                    onTileCommitted(tileIndex)
+                    val coreWidth = Math.multiplyExact(
+                        tile.width - tile.cropLeft - tile.cropRight,
+                        scale
+                    )
+                    val coreHeight = Math.multiplyExact(
+                        tile.height - tile.cropTop - tile.cropBottom,
+                        scale
+                    )
+                    val checksum = sink.commitTile(
+                        tileIndex = tileIndex,
+                        outputLeft = outputLeft,
+                        outputTop = outputTop,
+                        width = coreWidth,
+                        height = coreHeight
+                    )
+                    onTileCommitted(tileIndex, checksum)
                 } catch (failure: Throwable) {
                     tileFailure = failure
                     throw failure
