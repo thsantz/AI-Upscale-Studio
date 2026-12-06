@@ -71,11 +71,11 @@ class TileCheckpointStore(
                 require(byteCount == (tileCount + 7) / 8)
                 val bits = ByteArray(byteCount)
                 input.readFully(bits)
-                require(input.read() == -1) { "Dados extras no checkpoint." }
                 for (index in 0 until tileCount) {
                     completed[index] = (bits[index / 8].toInt() and (1 shl (index % 8))) != 0
                     checksums[index] = input.readLong()
                 }
+                require(input.read() == -1) { "Dados extras no checkpoint." }
                 completed.count { it }
             }
         } catch (_: Exception) {
