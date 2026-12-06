@@ -56,7 +56,7 @@ class PhotoUpscaleWorker(
                 return Result.failure(workDataOf(KEY_ERROR to "Destino de saída ausente."))
             }
         val scale = inputData.getInt(KEY_SCALE, DEFAULT_SCALE)
-        if (scale !in setOf(2, 4, 8)) {
+        if (scale !in 2..5) {
             AppOperationLog.record(applicationContext, "Falha de validação do trabalho", "Escala inválida: $scale; workId=$id")
             return Result.failure(workDataOf(KEY_ERROR to "Escala inválida."))
         }
@@ -89,9 +89,8 @@ class PhotoUpscaleWorker(
             )
             stage = "verificação do modelo e escala"
             val asset = PhotoModelCatalog.realEsrganX4Plus
-            require(scale == 4) {
-                "O modelo fotográfico instalado atualmente suporta apenas saída 4x."
-            }
+            // Real-ESRGAN generates a native 4x tile; the inference adapter resamples
+            // each tile to the requested 2x–5x output size before it enters the canvas.
             val memory = android.app.ActivityManager.MemoryInfo()
             applicationContext.getSystemService(android.app.ActivityManager::class.java)
                 ?.getMemoryInfo(memory)
