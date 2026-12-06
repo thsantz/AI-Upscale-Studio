@@ -337,13 +337,13 @@ private fun StudioHome() {
                             modelProgress = null
                             modelStatus = "Verificando modelo…"
                         }
-                    ) { Text(if (selectedModelId == PhotoModelCatalog.realEsrganX4Plus.descriptor.id) "✓ x4plus detalhado" else "x4plus detalhado") }
+                    ) { Text(if (selectedModelId == PhotoModelCatalog.realEsrganX4Plus.descriptor.id) "✓ x4plus referência" else "x4plus referência") }
                 }
                 Text(
                     if (selectedModelId == PhotoModelCatalog.realEsrGeneralX4V3.descriptor.id)
                         "Perfil equilibrado: modelo compacto para fotos do dia a dia; compare rostos e texturas antes de adotá-lo como resultado definitivo."
                     else
-                        "Perfil de maior custo: mantém o Real-ESRGAN x4plus como referência de restauração mais pesada.",
+                        "Perfil de maior custo: mantém o Real-ESRGAN x4plus como referência para comparação visual.",
                     style = MaterialTheme.typography.bodySmall
                 )
                 Text(modelAsset.descriptor.displayName, style = MaterialTheme.typography.titleMedium)
