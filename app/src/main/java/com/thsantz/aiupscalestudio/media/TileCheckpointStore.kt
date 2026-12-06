@@ -33,7 +33,7 @@ class TileCheckpointStore(
         init {
             require(sourceFingerprint.isNotBlank())
             require(modelSha256.matches(Regex("[a-fA-F0-9]{64}")))
-            require(scale in setOf(2, 4, 8))
+            require(scale in 2..5)
             require(imageWidth > 0 && imageHeight > 0)
             require(tileEdge >= 64 && overlap >= 0 && overlap < tileEdge / 2)
         }

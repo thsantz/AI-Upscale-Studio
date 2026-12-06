@@ -39,7 +39,8 @@ A primeira trilha de foto já possui:
 - Runtime ONNX Android com CPU/XNNPACK/NNAPI e fallback para CPU.
 - Adaptador ONNX float32 NCHW RGB/BGR.
 - AI Model Hub inicial com download HTTPS de revisão fixa e SHA-256 publicado no cartão do modelo.
-- Primeiro modelo fotográfico cadastrado: Real-ESRGAN x4plus FP32 ONNX (4x, aproximadamente 67 MB, BSD-3-Clause).
+- Catálogo fotográfico com Real-ESRGAN General x4v3 FP32 ONNX (4x, aproximadamente 4,87 MB, BSD-3-Clause) como perfil equilibrado e Real-ESRGAN x4plus FP32 ONNX (4x, aproximadamente 67 MB, BSD-3-Clause) como referência de maior custo.
+- Seleção do modelo persistida no pedido de processamento; o worker abre e valida o arquivo pelo SHA-256 e inclui a identidade do modelo no checkpoint para impedir retomada com pesos diferentes.
 - Tela de teste de inferência 4x e fluxo de processamento local de foto para PNG; análise/prévia fora da thread principal e pré-verificação de RAM/armazenamento.
 
 O fluxo de foto está em validação contínua no GitHub Actions e ainda precisa de testes funcionais em aparelhos reais. Vídeo, Face Lab, processamento em segundo plano e histórico ainda estão pendentes. Não presumimos aceleração GPU/NPU sem medições no dispositivo.

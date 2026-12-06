@@ -61,10 +61,17 @@ import com.thsantz.aiupscalestudio.media.RgbaPreviewDecoder
 import com.thsantz.aiupscalestudio.ai.OnnxModelDownloader
 import com.thsantz.aiupscalestudio.ai.PhotoModelCatalog
 import com.thsantz.aiupscalestudio.device.DeviceProfileInspector
+import com.thsantz.aiupscalestudio.device.DeviceAccelerationPolicy
 import com.thsantz.aiupscalestudio.device.ProcessingAdvisor
 import com.thsantz.aiupscalestudio.media.ImageInspection
 import com.thsantz.aiupscalestudio.media.ImageInspector
 import com.thsantz.aiupscalestudio.media.ImageDecoder
+import com.thsantz.aiupscalestudio.media.VideoInspection
+import com.thsantz.aiupscalestudio.media.VideoInspector
+import com.thsantz.aiupscalestudio.media.VideoDecoderInspector
+import com.thsantz.aiupscalestudio.media.VideoDecoderCapability
+import com.thsantz.aiupscalestudio.media.VideoEncoderInspector
+import com.thsantz.aiupscalestudio.media.VideoEncoderCapability
 import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -89,7 +96,8 @@ private fun StudioHome() {
     val context = LocalContext.current
     val device = remember(context) { DeviceProfileInspector.inspect(context) }
     val recommendation = remember(device) { ProcessingAdvisor.recommend(device) }
-    val modelAsset = remember { PhotoModelCatalog.realEsrganX4Plus }
+    var selectedModelId by remember { mutableStateOf(PhotoModelCatalog.defaultPhotoModel.descriptor.id) }
+    val modelAsset = remember(selectedModelId) { PhotoModelCatalog.findById(selectedModelId) }
     val modelDirectory = remember(context) { File(context.filesDir, "ai_models") }
     val coroutineScope = rememberCoroutineScope()
     var modelInstalled by remember { mutableStateOf(false) }
@@ -102,16 +110,23 @@ private fun StudioHome() {
         mutableStateOf(AppOperationLog.snapshot(context).lineSequence().filter { it.contains("Benchmark ONNX concluído") }.toList().takeLast(3).joinToString("\n"))
     }
     var photoProcessing by remember { mutableStateOf(false) }
+    var selectedScale by remember { mutableStateOf(4) }
     var photoProgress by remember { mutableStateOf<TileProgress?>(null) }
     var photoStatus by remember { mutableStateOf("Selecione uma foto e instale o modelo para começar.") }
     var selectedMedia by remember { mutableStateOf<Uri?>(null) }
     var selectedMediaType by remember { mutableStateOf<String?>(null) }
     var imageInspection by remember { mutableStateOf<ImageInspection?>(null) }
+    var videoInspection by remember { mutableStateOf<VideoInspection?>(null) }
+    var videoDecoders by remember { mutableStateOf<List<VideoDecoderCapability>>(emptyList()) }
+    var h264Encoders by remember { mutableStateOf<List<VideoEncoderCapability>>(emptyList()) }
+    var codecInspectionStatus by remember { mutableStateOf("Aguardando análise do vídeo.") }
     var inspectionError by remember { mutableStateOf<String?>(null) }
     var previewBitmap by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
     var processedPreviewBitmap by remember { mutableStateOf<Bitmap?>(null) }
 
-    LaunchedEffect(modelDirectory) {
+    LaunchedEffect(modelDirectory, modelAsset.remote.id) {
+        modelInstalled = false
+        modelStatus = "Verificando modelo…"
         modelInstalled = OnnxModelDownloader.isInstalled(modelAsset.remote, modelDirectory)
         modelStatus = if (modelInstalled) "Modelo baixado; SHA-256 conferido" else "Modelo ainda não instalado"
         AppOperationLog.record(context, "Verificação inicial do modelo", "installed=$modelInstalled model=${modelAsset.descriptor.id}")
@@ -133,10 +148,26 @@ private fun StudioHome() {
 
     LaunchedEffect(selectedMedia, selectedMediaType) {
         imageInspection = null
+        videoInspection = null
+        videoDecoders = emptyList()
+        h264Encoders = emptyList()
+        codecInspectionStatus = "Aguardando análise do vídeo."
         inspectionError = null
         previewBitmap = null
         val uri = selectedMedia
-        if (uri != null && selectedMediaType == "Foto") {
+        if (uri != null && selectedMediaType == "Vídeo") {
+            try {
+                val info = withContext(Dispatchers.IO) { VideoInspector.inspect(context, uri) }
+                videoInspection = info
+                AppOperationLog.record(context, "Análise do vídeo concluída", "dimensions=${info.width}x${info.height} durationMs=${info.durationMs} mime=${info.mimeType} bitrate=${info.bitrate}")
+                if (!info.isValid) inspectionError = "Não foi possível confirmar um fluxo de vídeo válido."
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                AppOperationLog.record(context, "Falha na análise do vídeo", error = error)
+                inspectionError = error.message ?: "Falha ao analisar o vídeo."
+            }
+        } else if (uri != null && selectedMediaType == "Foto") {
             var decodedPreview: Bitmap? = null
             try {
                 val result = withContext(Dispatchers.IO) {
@@ -160,6 +191,26 @@ private fun StudioHome() {
         }
     }
 
+    LaunchedEffect(videoInspection) {
+        val info = videoInspection
+        if (info != null && info.isValid) {
+            codecInspectionStatus = "Consultando codecs disponíveis…"
+            try {
+                val results = withContext(Dispatchers.IO) {
+                    val decoders = info.mimeType?.let(VideoDecoderInspector::findDecoders).orEmpty()
+                    val encoders = VideoEncoderInspector.findH264Encoders()
+                    decoders to encoders
+                }
+                videoDecoders = results.first
+                h264Encoders = results.second
+                codecInspectionStatus = "Consulta de codecs concluída."
+                AppOperationLog.record(context, "Capacidades de codecs consultadas", "source=${info.mimeType}; decoders=${results.first.size}; hardwareDecoders=${results.first.count { it.isHardwareAccelerated }}; h264Encoders=${results.second.size}; hardwareEncoders=${results.second.count { it.isHardwareAccelerated }}")
+            } catch (error: Exception) {
+                codecInspectionStatus = "Não foi possível consultar codecs: ${error.message ?: "erro desconhecido"}"
+                AppOperationLog.record(context, "Falha ao consultar codecs de vídeo", error = error)
+            }
+        }
+    }
     fun retainSelection(uri: Uri?, type: String) {
         if (uri == null) return
         AppOperationLog.record(context, "Arquivo selecionado", "type=$type authority=${uri.authority ?: "unknown"}")
@@ -248,8 +299,8 @@ private fun StudioHome() {
         val inputUri = selectedMedia
         if (destination != null && inputUri != null && selectedMediaType == "Foto") {
             try {
-                AppOperationLog.record(context, "Solicitando trabalho de upscale", "scale=4 inputAuthority=${inputUri.authority ?: "unknown"} outputAuthority=${destination.authority ?: "unknown"}")
-                activePhotoWorkId = com.thsantz.aiupscalestudio.worker.PhotoUpscaleWork.enqueue(context, inputUri, destination, 4)
+                AppOperationLog.record(context, "Solicitando trabalho de upscale", "scale=${selectedScale} inputAuthority=${inputUri.authority ?: "unknown"} outputAuthority=${destination.authority ?: "unknown"}")
+                activePhotoWorkId = com.thsantz.aiupscalestudio.worker.PhotoUpscaleWork.enqueue(context, inputUri, destination, selectedScale, modelAsset.descriptor.id)
                 AppOperationLog.record(context, "Trabalho de upscale enfileirado", "workId=$activePhotoWorkId")
                 photoProcessing = true
                 photoProgress = null
@@ -279,6 +330,39 @@ private fun StudioHome() {
                     Text("Arquivo selecionado: $selectedMediaType")
                     Text(selectedMedia.toString(), style = MaterialTheme.typography.bodySmall)
                     Text(if (selectedMediaType == "Foto") "Foto selecionada. Instale o Real-ESRGAN para processar em 4x." else "Vídeo selecionado. O motor de vídeo ainda está em desenvolvimento.", style = MaterialTheme.typography.bodySmall)
+                    if (selectedMediaType == "Vídeo") {
+                        val info = videoInspection
+                        if (info != null) {
+                            Text("Análise do vídeo", style = MaterialTheme.typography.titleMedium)
+                            Text("Resolução: ${info.width} × ${info.height}${if (info.isPortrait) " • vertical" else " • horizontal"}")
+                            Text("Duração: ${info.durationSeconds.toInt()} s")
+                            Text("Codec de vídeo: ${info.videoCodec ?: info.mimeType ?: "não identificado"}")
+                            Text("Bitrate: ${info.bitrate?.let { formatBytes(it / 8) + "/s" } ?: "não informado"}")
+                            Text("Áudio: ${when (info.hasAudio) { true -> info.audioCodec ?: "detectado"; false -> "não detectado"; null -> "não informado pelo sistema" }}")
+                            Text("Taxa de quadros: ${info.frameRate?.let { "${String.format("%.2f", it)} FPS" } ?: "não informada"}")
+                            Text("Metadados de cor: ${info.colorStandard?.let { "padrão $it" } ?: "padrão não informado"} • ${info.colorTransfer?.let { "transferência $it" } ?: "transferência não informada"} • ${info.colorRange?.let { "faixa $it" } ?: "faixa não informada"}")
+                            Text("Saída estimada em 4×: ${runCatching { val size = info.outputDimensions(); "${size.first} × ${size.second}" }.getOrElse { "indisponível" }}")
+                            Text("Plano inicial 2×: ${runCatching { val plan = com.thsantz.aiupscalestudio.media.VideoProcessingPlan.create(info, scale = 2); "${plan.outputWidth} × ${plan.outputHeight} • ${String.format("%.1f", plan.frameRate)} FPS • bitrate ${formatBytes(plan.outputBitrate.toLong() / 8)}/s" }.getOrElse { it.message ?: "não disponível" }}")
+                            Text("Memória bruta estimada por quadro: ${runCatching { val plan = com.thsantz.aiupscalestudio.media.VideoProcessingPlan.create(info, scale = 2); "entrada ${formatBytes(plan.estimatedDecodedFrameBytes)} • saída ${formatBytes(plan.estimatedOutputFrameBytes)}" }.getOrElse { "não calculada" }}")
+                            Text("Compatibilidade de codecs", style = MaterialTheme.typography.titleMedium)
+                            Text(codecInspectionStatus, style = MaterialTheme.typography.bodySmall)
+                            val compatibleDecoder = videoDecoders.firstOrNull { it.supports(info.width, info.height, info.frameRate?.toDouble() ?: 30.0) }
+                            Text("Decodificador de entrada: " + (compatibleDecoder?.let {
+                                "${it.codecName} • ${if (it.isHardwareAccelerated) "hardware" else if (it.isSoftwareOnly) "software" else "aceleração não classificada"}"
+                            } ?: if (videoDecoders.isEmpty()) "não identificado" else "nenhum listado confirmou as dimensões/FPS"))
+                            val planned = runCatching { com.thsantz.aiupscalestudio.media.VideoProcessingPlan.create(info, scale = 2) }.getOrNull()
+                            val compatibleEncoder = planned?.let { plan -> h264Encoders.firstOrNull { it.supports(plan.outputWidth, plan.outputHeight, plan.frameRate) } }
+                            Text("Codificador H.264 para saída 2×: " + (compatibleEncoder?.let {
+                                "${it.codecName} • ${if (it.isHardwareAccelerated) "hardware" else if (it.isSoftwareOnly) "software" else "aceleração não classificada"}"
+                            } ?: if (h264Encoders.isEmpty()) "não encontrado" else "nenhum listado confirmou dimensões/FPS"))
+                            Text("A compatibilidade é uma pré-verificação; o Android ainda precisa aceitar a configuração real do codec.", style = MaterialTheme.typography.bodySmall)
+                            Text("Planejamento concluído; decodificação, upscale e exportação ainda não estão disponíveis.", style = MaterialTheme.typography.bodySmall)
+                        } else if (inspectionError != null) {
+                            Text("Não foi possível analisar: $inspectionError", style = MaterialTheme.typography.bodySmall)
+                        } else {
+                            Text("Lendo metadados do vídeo…", style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
                     if (selectedMediaType == "Foto") {
                         when {
                             imageInspection != null -> {
@@ -313,8 +397,36 @@ private fun StudioHome() {
         Card {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("AI Model Hub", style = MaterialTheme.typography.titleLarge)
+                Text("Modelo para fotografias", style = MaterialTheme.typography.titleMedium)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(
+                        enabled = !modelDownloading && !modelValidating && !photoProcessing,
+                        onClick = {
+                            selectedModelId = PhotoModelCatalog.realEsrGeneralX4V3.descriptor.id
+                            modelInstalled = false
+                            modelProgress = null
+                            modelStatus = "Verificando modelo…"
+                        }
+                    ) { Text(if (selectedModelId == PhotoModelCatalog.realEsrGeneralX4V3.descriptor.id) "✓ General rápido" else "General rápido") }
+                    Button(
+                        enabled = !modelDownloading && !modelValidating && !photoProcessing,
+                        onClick = {
+                            selectedModelId = PhotoModelCatalog.realEsrganX4Plus.descriptor.id
+                            modelInstalled = false
+                            modelProgress = null
+                            modelStatus = "Verificando modelo…"
+                        }
+                    ) { Text(if (selectedModelId == PhotoModelCatalog.realEsrganX4Plus.descriptor.id) "✓ x4plus referência" else "x4plus referência") }
+                }
+                Text(
+                    if (selectedModelId == PhotoModelCatalog.realEsrGeneralX4V3.descriptor.id)
+                        "Perfil equilibrado: modelo compacto para fotos do dia a dia; compare rostos e texturas antes de adotá-lo como resultado definitivo."
+                    else
+                        "Perfil de maior custo: mantém o Real-ESRGAN x4plus como referência para comparação visual.",
+                    style = MaterialTheme.typography.bodySmall
+                )
                 Text(modelAsset.descriptor.displayName, style = MaterialTheme.typography.titleMedium)
-                Text("Super-resolução fotográfica 4x • ONNX FP32 • aproximadamente 67 MB")
+                Text("Super-resolução fotográfica 4x • ONNX FP32 • ${formatBytes(modelAsset.descriptor.downloadSizeBytes)}")
                 Text("RAM recomendada: pelo menos ${formatBytes(modelAsset.minimumRecommendedRamBytes)} • blocos de ${modelAsset.recommendedTileEdge}px")
                 Text("Licença: ${modelAsset.descriptor.licenseName}")
                 Text("O modelo é baixado para o armazenamento privado do app e verificado por SHA-256 antes de ser ativado.")
@@ -335,8 +447,9 @@ private fun StudioHome() {
                             modelStatus = "Baixando modelo…"
                             try {
                                 val availableBytes = StatFs(context.filesDir.absolutePath).availableBytes
-                                require(availableBytes >= 140L * 1024L * 1024L) {
-                                    "É necessário ter pelo menos 140 MB livres para baixar e ativar este modelo com segurança."
+                                val requiredFreeBytes = maxOf(modelAsset.descriptor.downloadSizeBytes * 3L, 24L * 1024L * 1024L)
+                                require(availableBytes >= requiredFreeBytes) {
+                                    "Espaço livre insuficiente para baixar e validar este modelo com segurança."
                                 }
                                 OnnxModelDownloader.download(modelAsset.remote, modelDirectory) { progress ->
                                     coroutineScope.launch { modelProgress = progress }
@@ -356,7 +469,7 @@ private fun StudioHome() {
                         }
                     }
                 ) {
-                    Text(if (modelInstalled) "Modelo instalado" else if (modelDownloading) "Baixando…" else "Baixar modelo 4x")
+                    Text(if (modelInstalled) "Modelo instalado" else if (modelDownloading) "Baixando…" else "Baixar modelo")
                 }
                 Text("Backend do teste de desempenho", style = MaterialTheme.typography.titleMedium)
                 Text("Automático usa XNNPACK; NNAPI tenta aceleração do sistema e pode recorrer à CPU. CPU força execução na CPU.", style = MaterialTheme.typography.bodySmall)
@@ -475,8 +588,27 @@ private fun StudioHome() {
 
         Card {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Photo AI • Super-resolução 4x", style = MaterialTheme.typography.titleLarge)
+                Text("Photo AI • Super-resolução", style = MaterialTheme.typography.titleLarge)
                 Text("Processamento local em blocos, sem enviar sua foto para servidores.")
+                Text("Fator de ampliação", style = MaterialTheme.typography.titleMedium)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    (2..5).forEach { factor ->
+                        Button(
+                            enabled = !photoProcessing,
+                            onClick = { selectedScale = factor }
+                        ) { Text(if (selectedScale == factor) "✓ ${factor}x" else "${factor}x") }
+                    }
+                }
+                val sourceInfo = imageInspection
+                if (sourceInfo != null) {
+                    val outputWidth = sourceInfo.width.toLong() * selectedScale
+                    val outputHeight = sourceInfo.height.toLong() * selectedScale
+                    Text("Saída estimada: ${outputWidth} × ${outputHeight} px")
+                    Text(
+                        if (selectedScale == 4) "IA nativa 4x."
+                        else "O modelo faz a restauração em 4x e ajusta o tamanho final para ${selectedScale}x por reamostragem."
+                    , style = MaterialTheme.typography.bodySmall)
+                }
                 Button(
                     enabled = selectedMediaType == "Foto" && selectedMedia != null &&
                         imageInspection != null && modelInstalled && !modelDownloading &&
@@ -491,13 +623,13 @@ private fun StudioHome() {
                                 photoStatus = "Este aparelho não atende à recomendação mínima de RAM total do modelo."
                             memoryInfo.availMem < 1536L * 1024L * 1024L ->
                                 photoStatus = "Libere pelo menos 1,5 GB de RAM antes de iniciar."
-                            inspection == null || inspection.estimatedFourXOutputBytes > freeBytes - 64L * 1024L * 1024L ->
-                                photoStatus = "Espaço temporário insuficiente para gerar a imagem 4x."
-                            else -> photoOutputPicker.launch("AI-Upscale-4x.png")
+                            inspection == null || (inspection.estimatedFourXOutputBytes * selectedScale.toLong() * selectedScale.toLong() / 16L) > freeBytes - 64L * 1024L * 1024L ->
+                                photoStatus = "Espaço temporário insuficiente para gerar a imagem ${selectedScale}x."
+                            else -> photoOutputPicker.launch("AI-Upscale-${selectedScale}x.png")
                         }
                     }
                 ) {
-                    Text("Ampliar foto 4x e salvar PNG")
+                    Text("Ampliar foto ${selectedScale}x e salvar PNG")
                 }
                 if (photoProcessing) {
                     Button(

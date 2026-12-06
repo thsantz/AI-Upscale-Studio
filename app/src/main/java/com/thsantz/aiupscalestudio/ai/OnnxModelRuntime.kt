@@ -82,18 +82,35 @@ object OnnxModelRuntime {
             createSession(environment, modelFile, policy)
         } catch (acceleratorFailure: Exception) {
             if (policy.preferredBackend == OnnxExecutionBackend.CPU) throw acceleratorFailure
-            try {
-                createSession(
-                    environment,
-                    modelFile,
-                    policy.copy(preferredBackend = OnnxExecutionBackend.CPU)
-                ).also {
-                    it.fallbackReason = acceleratorFailure.message ?: "Falha ao iniciar o acelerador."
-                }
-            } catch (cpuFailure: Exception) {
-                cpuFailure.addSuppressed(acceleratorFailure)
-                throw cpuFailure
+
+            // On Qualcomm devices, NNAPI may be exposed but fail to initialize a
+            // provider for a particular driver/model. Prefer XNNPACK before the
+            // generic CPU provider so the fallback still uses optimized ARM kernels.
+            val fallbackBackends = when (policy.preferredBackend) {
+                OnnxExecutionBackend.NNAPI -> listOf(
+                    OnnxExecutionBackend.XNNPACK,
+                    OnnxExecutionBackend.CPU
+                )
+                OnnxExecutionBackend.XNNPACK -> listOf(OnnxExecutionBackend.CPU)
+                OnnxExecutionBackend.CPU -> emptyList()
             }
+            var lastFailure: Exception = acceleratorFailure
+            for (fallbackBackend in fallbackBackends) {
+                try {
+                    return@withContext createSession(
+                        environment,
+                        modelFile,
+                        policy.copy(preferredBackend = fallbackBackend)
+                    ).also {
+                        it.fallbackReason =
+                            "${policy.preferredBackend} indisponível (${acceleratorFailure.message ?: "erro desconhecido"}); usando $fallbackBackend"
+                    }
+                } catch (fallbackFailure: Exception) {
+                    fallbackFailure.addSuppressed(lastFailure)
+                    lastFailure = fallbackFailure
+                }
+            }
+            throw lastFailure
         }
     }
 
