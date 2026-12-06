@@ -66,6 +66,8 @@ import com.thsantz.aiupscalestudio.device.ProcessingAdvisor
 import com.thsantz.aiupscalestudio.media.ImageInspection
 import com.thsantz.aiupscalestudio.media.ImageInspector
 import com.thsantz.aiupscalestudio.media.ImageDecoder
+import com.thsantz.aiupscalestudio.media.VideoInspection
+import com.thsantz.aiupscalestudio.media.VideoInspector
 import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -110,6 +112,7 @@ private fun StudioHome() {
     var selectedMedia by remember { mutableStateOf<Uri?>(null) }
     var selectedMediaType by remember { mutableStateOf<String?>(null) }
     var imageInspection by remember { mutableStateOf<ImageInspection?>(null) }
+    var videoInspection by remember { mutableStateOf<VideoInspection?>(null) }
     var inspectionError by remember { mutableStateOf<String?>(null) }
     var previewBitmap by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
     var processedPreviewBitmap by remember { mutableStateOf<Bitmap?>(null) }
@@ -138,10 +141,23 @@ private fun StudioHome() {
 
     LaunchedEffect(selectedMedia, selectedMediaType) {
         imageInspection = null
+        videoInspection = null
         inspectionError = null
         previewBitmap = null
         val uri = selectedMedia
-        if (uri != null && selectedMediaType == "Foto") {
+        if (uri != null && selectedMediaType == "Vídeo") {
+            try {
+                val info = withContext(Dispatchers.IO) { VideoInspector.inspect(context, uri) }
+                videoInspection = info
+                AppOperationLog.record(context, "Análise do vídeo concluída", "dimensions=${info.width}x${info.height} durationMs=${info.durationMs} mime=${info.mimeType} bitrate=${info.bitrate}")
+                if (!info.isValid) inspectionError = "Não foi possível confirmar um fluxo de vídeo válido."
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                AppOperationLog.record(context, "Falha na análise do vídeo", error = error)
+                inspectionError = error.message ?: "Falha ao analisar o vídeo."
+            }
+        } else if (uri != null && selectedMediaType == "Foto") {
             var decodedPreview: Bitmap? = null
             try {
                 val result = withContext(Dispatchers.IO) {
@@ -284,6 +300,23 @@ private fun StudioHome() {
                     Text("Arquivo selecionado: $selectedMediaType")
                     Text(selectedMedia.toString(), style = MaterialTheme.typography.bodySmall)
                     Text(if (selectedMediaType == "Foto") "Foto selecionada. Instale o Real-ESRGAN para processar em 4x." else "Vídeo selecionado. O motor de vídeo ainda está em desenvolvimento.", style = MaterialTheme.typography.bodySmall)
+                    if (selectedMediaType == "Vídeo") {
+                        val info = videoInspection
+                        if (info != null) {
+                            Text("Análise do vídeo", style = MaterialTheme.typography.titleMedium)
+                            Text("Resolução: ${info.width} × ${info.height}${if (info.isPortrait) " • vertical" else " • horizontal"}")
+                            Text("Duração: ${info.durationSeconds.toInt()} s")
+                            Text("Formato: ${info.mimeType ?: "não identificado"}")
+                            Text("Bitrate: ${info.bitrate?.let { formatBytes(it / 8) + "/s" } ?: "não informado"}")
+                            Text("Áudio: ${when (info.hasAudio) { true -> "detectado"; false -> "não detectado"; null -> "não informado pelo sistema" }}")
+                            Text("Saída estimada em 4×: ${runCatching { val size = info.outputDimensions(); "${size.first} × ${size.second}" }.getOrElse { "indisponível" }}")
+                            Text("A inspeção está pronta; decodificação e exportação ainda não estão disponíveis.", style = MaterialTheme.typography.bodySmall)
+                        } else if (inspectionError != null) {
+                            Text("Não foi possível analisar: $inspectionError", style = MaterialTheme.typography.bodySmall)
+                        } else {
+                            Text("Lendo metadados do vídeo…", style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
                     if (selectedMediaType == "Foto") {
                         when {
                             imageInspection != null -> {
