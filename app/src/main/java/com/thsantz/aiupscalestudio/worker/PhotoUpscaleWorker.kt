@@ -56,7 +56,7 @@ class PhotoUpscaleWorker(
                 return Result.failure(workDataOf(KEY_ERROR to "Destino de saída ausente."))
             }
         val scale = inputData.getInt(KEY_SCALE, DEFAULT_SCALE)
-        val modelId = inputData.getString(KEY_MODEL_ID) ?: PhotoModelCatalog.defaultPhotoModel.descriptor.id
+        val modelId = inputData.getString(KEY_MODEL_ID) ?: PhotoModelCatalog.realEsrganX4Plus.descriptor.id
         val asset = runCatching { PhotoModelCatalog.findById(modelId) }.getOrElse { error ->
             AppOperationLog.record(applicationContext, "Falha de validação do modelo", error = error)
             return Result.failure(workDataOf(KEY_ERROR to (error.message ?: "Modelo fotográfico inválido.")))
