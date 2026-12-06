@@ -13,6 +13,9 @@ import android.util.Range
 data class VideoEncoderCapability(
     val codecName: String,
     val mimeType: String,
+    val isHardwareAccelerated: Boolean,
+    val isSoftwareOnly: Boolean,
+    val isVendor: Boolean,
     val widthAlignment: Int,
     val heightAlignment: Int,
     val widthRange: Range<Int>,
@@ -63,6 +66,9 @@ object VideoEncoderInspector {
         VideoEncoderCapability(
             codecName = info.name,
             mimeType = type,
+            isHardwareAccelerated = if (Build.VERSION.SDK_INT >= 29) info.isHardwareAccelerated else false,
+            isSoftwareOnly = if (Build.VERSION.SDK_INT >= 29) info.isSoftwareOnly else false,
+            isVendor = if (Build.VERSION.SDK_INT >= 29) info.isVendor else false,
             widthAlignment = video.widthAlignment.coerceAtLeast(1),
             heightAlignment = video.heightAlignment.coerceAtLeast(1),
             widthRange = video.supportedWidths,
