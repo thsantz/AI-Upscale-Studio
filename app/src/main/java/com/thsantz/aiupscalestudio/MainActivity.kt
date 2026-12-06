@@ -363,7 +363,11 @@ private fun StudioHome() {
                                 val openedSession = PhotoModelInstaller.installAndOpen(
                                     asset = modelAsset,
                                     privateModelsDirectory = modelDirectory,
-                                    availableMemoryBytes = benchmarkMemory.availMem
+                                    availableMemoryBytes = benchmarkMemory.availMem,
+                                    availableMemoryBytesProvider = {
+                                        context.getSystemService(ActivityManager::class.java)?.getMemoryInfo(benchmarkMemory)
+                                        benchmarkMemory.availMem
+                                    }
                                 )
                                 val sessionReadyNs = android.os.SystemClock.elapsedRealtimeNanos()
                                 session = openedSession
