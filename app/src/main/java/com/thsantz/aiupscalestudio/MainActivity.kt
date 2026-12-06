@@ -358,27 +358,32 @@ private fun StudioHome() {
                             try {
                                 val benchmarkStartedNs = android.os.SystemClock.elapsedRealtimeNanos()
                                 val sessionStartedNs = benchmarkStartedNs
+                                val benchmarkMemory = ActivityManager.MemoryInfo()
+                                context.getSystemService(ActivityManager::class.java)?.getMemoryInfo(benchmarkMemory)
                                 val openedSession = PhotoModelInstaller.installAndOpen(
                                     asset = modelAsset,
-                                    privateModelsDirectory = modelDirectory
+                                    privateModelsDirectory = modelDirectory,
+                                    availableMemoryBytes = benchmarkMemory.availMem
                                 )
                                 val sessionReadyNs = android.os.SystemClock.elapsedRealtimeNanos()
                                 session = openedSession
-                                // A first pass warms up the provider; three identical passes provide
-                                // a more useful median than timing a single tiny 16x16 tensor.
-                                val sourceBitmap = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888)
+                                // Benchmark one model-sized tile: this is closer to real photo work
+                                // than a tiny smoke tensor, while remaining bounded in memory.
+                                val benchmarkEdge = modelAsset.recommendedTileEdge
+                                val sourceBitmap = Bitmap.createBitmap(benchmarkEdge, benchmarkEdge, Bitmap.Config.ARGB_8888)
                                 inputBitmap = sourceBitmap
-                                val pixels = IntArray(64 * 64) { index ->
-                                    val x = index % 64
-                                    val y = index / 64
-                                    Color.rgb((x * 4).coerceAtMost(255), (y * 4).coerceAtMost(255), ((x + y) * 2).coerceAtMost(255))
+                                val pixels = IntArray(benchmarkEdge * benchmarkEdge) { index ->
+                                    val x = index % benchmarkEdge
+                                    val y = index / benchmarkEdge
+                                    Color.rgb((x * 2).coerceAtMost(255), (y * 2).coerceAtMost(255), (x + y).coerceAtMost(255))
                                 }
-                                sourceBitmap.setPixels(pixels, 0, 64, 0, 0, 64, 64)
+                                sourceBitmap.setPixels(pixels, 0, benchmarkEdge, 0, 0, benchmarkEdge, benchmarkEdge)
                                 val inference = OnnxBitmapTileInference(openedSession, modelAsset.tensorSpec)
                                 val warmupStartedNs = android.os.SystemClock.elapsedRealtimeNanos()
                                 outputBitmap = inference.upscale(sourceBitmap, 4)
                                 val warmupFinishedNs = android.os.SystemClock.elapsedRealtimeNanos()
-                                check(outputBitmap?.width == 256 && outputBitmap?.height == 256) {
+                                val expectedOutputEdge = Math.multiplyExact(benchmarkEdge, modelAsset.tensorSpec.scaleFactor)
+                                check(outputBitmap?.width == expectedOutputEdge && outputBitmap?.height == expectedOutputEdge) {
                                     "O modelo retornou dimensões inesperadas no aquecimento."
                                 }
                                 outputBitmap?.recycle()
@@ -390,7 +395,7 @@ private fun StudioHome() {
                                     val measuredOutput = inference.upscale(sourceBitmap, 4)
                                     val inferenceFinishedNs = android.os.SystemClock.elapsedRealtimeNanos()
                                     outputBitmap = measuredOutput
-                                    check(measuredOutput.width == 256 && measuredOutput.height == 256) {
+                                    check(measuredOutput.width == expectedOutputEdge && measuredOutput.height == expectedOutputEdge) {
                                         "O modelo retornou dimensões inesperadas no benchmark."
                                     }
                                     measuredRunsMs += (inferenceFinishedNs - inferenceStartedNs) / 1_000_000L
@@ -403,12 +408,16 @@ private fun StudioHome() {
                                 val warmupMs = (warmupFinishedNs - warmupStartedNs) / 1_000_000L
                                 val medianInferenceMs = measuredRunsMs.sorted()[1]
                                 val averageInferenceMs = measuredRunsMs.average().toLong()
+                                val outputPixels = expectedOutputEdge.toLong() * expectedOutputEdge.toLong()
+                                val medianThroughputMpxPerSecond = if (medianInferenceMs > 0L) {
+                                    outputPixels.toDouble() / medianInferenceMs.toDouble() / 1_000.0
+                                } else 0.0
                                 val totalSmokeMs = (android.os.SystemClock.elapsedRealtimeNanos() - benchmarkStartedNs) / 1_000_000L
-                                modelStatus = "IA aprovada: 64×64 → 256×256 • $backend • mediana ${medianInferenceMs} ms$fallback"
+                                modelStatus = "IA aprovada: ${benchmarkEdge}×${benchmarkEdge} → ${expectedOutputEdge}×${expectedOutputEdge} • $backend • mediana ${medianInferenceMs} ms$fallback"
                                 AppOperationLog.record(
                                     context,
                                     "Benchmark ONNX concluído",
-                                    "input=64x64 output=256x256 warmup_ms=$warmupMs runs_ms=${measuredRunsMs.joinToString(",")} median_ms=$medianInferenceMs average_ms=$averageInferenceMs backend=$backend threads=${openedSession.intraOpThreads} session_open_ms=$modelOpenMs total_benchmark_ms=$totalSmokeMs fallback=${openedSession.fallbackReason ?: "none"}; benchmark sintético local, não equivale ao tempo de uma foto completa"
+                                    "input=${benchmarkEdge}x$benchmarkEdge output=${expectedOutputEdge}x$expectedOutputEdge warmup_ms=$warmupMs runs_ms=${measuredRunsMs.joinToString(",")} median_ms=$medianInferenceMs average_ms=$averageInferenceMs output_megapixels_per_second=${String.format("%.3f", medianThroughputMpxPerSecond)} backend=$backend threads=${openedSession.intraOpThreads} available_memory_bytes=${benchmarkMemory.availMem} session_open_ms=$modelOpenMs total_benchmark_ms=$totalSmokeMs fallback=${openedSession.fallbackReason ?: "none"}; synthetic model-sized tile benchmark, not a full-photo timing"
                                 )
                             } catch (cancelled: CancellationException) {
                                 throw cancelled
