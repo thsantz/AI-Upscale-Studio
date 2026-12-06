@@ -90,7 +90,8 @@ private fun StudioHome() {
     val context = LocalContext.current
     val device = remember(context) { DeviceProfileInspector.inspect(context) }
     val recommendation = remember(device) { ProcessingAdvisor.recommend(device) }
-    val modelAsset = remember { PhotoModelCatalog.realEsrganX4Plus }
+    var selectedModelId by remember { mutableStateOf(PhotoModelCatalog.defaultPhotoModel.descriptor.id) }
+    val modelAsset = remember(selectedModelId) { PhotoModelCatalog.findById(selectedModelId) }
     val modelDirectory = remember(context) { File(context.filesDir, "ai_models") }
     val coroutineScope = rememberCoroutineScope()
     var modelInstalled by remember { mutableStateOf(false) }
@@ -113,7 +114,9 @@ private fun StudioHome() {
     var previewBitmap by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
     var processedPreviewBitmap by remember { mutableStateOf<Bitmap?>(null) }
 
-    LaunchedEffect(modelDirectory) {
+    LaunchedEffect(modelDirectory, modelAsset.remote.id) {
+        modelInstalled = false
+        modelStatus = "Verificando modelo…"
         modelInstalled = OnnxModelDownloader.isInstalled(modelAsset.remote, modelDirectory)
         modelStatus = if (modelInstalled) "Modelo baixado; SHA-256 conferido" else "Modelo ainda não instalado"
         AppOperationLog.record(context, "Verificação inicial do modelo", "installed=$modelInstalled model=${modelAsset.descriptor.id}")
@@ -251,7 +254,7 @@ private fun StudioHome() {
         if (destination != null && inputUri != null && selectedMediaType == "Foto") {
             try {
                 AppOperationLog.record(context, "Solicitando trabalho de upscale", "scale=${selectedScale} inputAuthority=${inputUri.authority ?: "unknown"} outputAuthority=${destination.authority ?: "unknown"}")
-                activePhotoWorkId = com.thsantz.aiupscalestudio.worker.PhotoUpscaleWork.enqueue(context, inputUri, destination, selectedScale)
+                activePhotoWorkId = com.thsantz.aiupscalestudio.worker.PhotoUpscaleWork.enqueue(context, inputUri, destination, selectedScale, modelAsset.descriptor.id)
                 AppOperationLog.record(context, "Trabalho de upscale enfileirado", "workId=$activePhotoWorkId")
                 photoProcessing = true
                 photoProgress = null
@@ -315,8 +318,19 @@ private fun StudioHome() {
         Card {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("AI Model Hub", style = MaterialTheme.typography.titleLarge)
+                Text("Modelo para fotografias", style = MaterialTheme.typography.titleMedium)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(
+                        enabled = !modelDownloading && !modelValidating && !photoProcessing,
+                        onClick = { selectedModelId = PhotoModelCatalog.realEsrGeneralX4V3.descriptor.id }
+                    ) { Text(if (selectedModelId == PhotoModelCatalog.realEsrGeneralX4V3.descriptor.id) "✓ General rápido" else "General rápido") }
+                    Button(
+                        enabled = !modelDownloading && !modelValidating && !photoProcessing,
+                        onClick = { selectedModelId = PhotoModelCatalog.realEsrganX4Plus.descriptor.id }
+                    ) { Text(if (selectedModelId == PhotoModelCatalog.realEsrganX4Plus.descriptor.id) "✓ x4plus detalhado" else "x4plus detalhado") }
+                }
                 Text(modelAsset.descriptor.displayName, style = MaterialTheme.typography.titleMedium)
-                Text("Super-resolução fotográfica 4x • ONNX FP32 • aproximadamente 67 MB")
+                Text("Super-resolução fotográfica 4x • ONNX FP32 • ${formatBytes(modelAsset.descriptor.downloadSizeBytes)}")
                 Text("RAM recomendada: pelo menos ${formatBytes(modelAsset.minimumRecommendedRamBytes)} • blocos de ${modelAsset.recommendedTileEdge}px")
                 Text("Licença: ${modelAsset.descriptor.licenseName}")
                 Text("O modelo é baixado para o armazenamento privado do app e verificado por SHA-256 antes de ser ativado.")
@@ -337,8 +351,9 @@ private fun StudioHome() {
                             modelStatus = "Baixando modelo…"
                             try {
                                 val availableBytes = StatFs(context.filesDir.absolutePath).availableBytes
-                                require(availableBytes >= 140L * 1024L * 1024L) {
-                                    "É necessário ter pelo menos 140 MB livres para baixar e ativar este modelo com segurança."
+                                val requiredFreeBytes = maxOf(modelAsset.descriptor.downloadSizeBytes * 3L, 24L * 1024L * 1024L)
+                                require(availableBytes >= requiredFreeBytes) {
+                                    "Espaço livre insuficiente para baixar e validar este modelo com segurança."
                                 }
                                 OnnxModelDownloader.download(modelAsset.remote, modelDirectory) { progress ->
                                     coroutineScope.launch { modelProgress = progress }
@@ -358,7 +373,7 @@ private fun StudioHome() {
                         }
                     }
                 ) {
-                    Text(if (modelInstalled) "Modelo instalado" else if (modelDownloading) "Baixando…" else "Baixar modelo 4x")
+                    Text(if (modelInstalled) "Modelo instalado" else if (modelDownloading) "Baixando…" else "Baixar modelo")
                 }
                 Text("Backend do teste de desempenho", style = MaterialTheme.typography.titleMedium)
                 Text("Automático usa XNNPACK; NNAPI tenta aceleração do sistema e pode recorrer à CPU. CPU força execução na CPU.", style = MaterialTheme.typography.bodySmall)
