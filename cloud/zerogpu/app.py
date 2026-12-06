@@ -5,9 +5,8 @@ There is intentionally no paid-provider fallback.
 """
 from __future__ import annotations
 
-import os
+import hashlib
 import sys
-from pathlib import Path
 
 import spaces  # Must be imported before torch/CUDA-touching imports.
 import gradio as gr
@@ -29,13 +28,18 @@ from realesrgan import RealESRGANer
 
 MODEL_REPO = "amd/realesrgan-x4plus"
 MODEL_FILE = "RealESRGAN_x4plus.pth"
-MAX_UPLOAD_BYTES = 8 * 1024 * 1024
 MAX_INPUT_PIXELS = 768 * 768
 SCALE = 4
+MODEL_SHA256 = "4fa0d38905f75ac06eb49a7951b426670021be3018265fd191d2125df9d682f1"
+Image.MAX_IMAGE_PIXELS = 2_000_000
 
 # Load once at Space startup. ZeroGPU virtualizes CUDA outside decorated calls
 # and transfers model weights to the allocated GPU for the decorated operation.
 model_path = hf_hub_download(repo_id=MODEL_REPO, filename=MODEL_FILE)
+with open(model_path, "rb") as model_file:
+    actual_sha256 = hashlib.file_digest(model_file, "sha256").hexdigest()
+if actual_sha256 != MODEL_SHA256:
+    raise RuntimeError("Real-ESRGAN checkpoint SHA-256 mismatch; refusing to load model.")
 network = RRDBNet(
     num_in_ch=3,
     num_out_ch=3,
@@ -114,4 +118,4 @@ with gr.Blocks(title="AI Upscale Studio — Cloud") as demo:
     run.click(fn=upscale, inputs=source, outputs=result, api_name="upscale")
 
 if __name__ == "__main__":
-    demo.queue(max_size=8).launch()
+    demo.queue(max_size=8).launch(max_file_size="8mb")
