@@ -59,7 +59,7 @@ class TileCheckpointStoreTest {
         try {
             val store = TileCheckpointStore(directory, identity(), 3)
             assertEquals(1, store.markCompleted(2, 55L))
-            assertEquals(1, store.markCompleted(2))
+            assertEquals(1, store.markCompleted(2, 55L))
             assertTrue(store.clear())
             assertEquals(emptySet<Int>(), store.completedIndices())
             assertEquals(0, TileCheckpointStore(directory, identity(), 3).load())
