@@ -32,6 +32,27 @@ class MemoryPacingControllerTest {
         assertEquals(MemoryPacingController.Pressure.CRITICAL, controller.pressure)
     }
 
+    @Test fun classifiesExactThresholdBoundariesConsistently() {
+        val controller = MemoryPacingController(2_048L * mib)
+        assertEquals(MemoryPacingController.Pressure.NORMAL, controller.pressure)
+        assertEquals(MemoryPacingController.Pressure.MODERATE, controller.observe(1_535L * mib))
+        // A single cooler sample must not immediately clear moderate pressure.
+        assertEquals(MemoryPacingController.Pressure.MODERATE, controller.observe(768L * mib))
+        assertEquals(MemoryPacingController.Pressure.SEVERE, controller.observe(383L * mib))
+        assertEquals(MemoryPacingController.Pressure.CRITICAL, controller.observe(383L * mib))
+    }
+
+    @Test fun delayIncreasesWithMemoryPressure() {
+        val controller = MemoryPacingController(2_048L * mib)
+        assertEquals(0L, controller.delayBeforeNextTileMs())
+        assertEquals(MemoryPacingController.Pressure.MODERATE, controller.observe(1_000L * mib))
+        assertEquals(150L, controller.delayBeforeNextTileMs())
+        assertEquals(MemoryPacingController.Pressure.SEVERE, controller.observe(700L * mib))
+        assertEquals(500L, controller.delayBeforeNextTileMs())
+        assertEquals(MemoryPacingController.Pressure.CRITICAL, controller.observe(300L * mib))
+        assertEquals(1_000L, controller.delayBeforeNextTileMs())
+    }
+
     @Test(expected = IllegalArgumentException::class)
     fun rejectsInvalidThresholdOrder() {
         MemoryPacingController(2_000L * mib, moderateThresholdBytes = 100, severeThresholdBytes = 200, criticalThresholdBytes = 300)
