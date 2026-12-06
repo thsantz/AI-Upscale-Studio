@@ -103,6 +103,7 @@ private fun StudioHome() {
         mutableStateOf(AppOperationLog.snapshot(context).lineSequence().filter { it.contains("Benchmark ONNX concluído") }.toList().takeLast(3).joinToString("\n"))
     }
     var photoProcessing by remember { mutableStateOf(false) }
+    var selectedScale by remember { mutableStateOf(4) }
     var photoProgress by remember { mutableStateOf<TileProgress?>(null) }
     var photoStatus by remember { mutableStateOf("Selecione uma foto e instale o modelo para começar.") }
     var selectedMedia by remember { mutableStateOf<Uri?>(null) }
@@ -249,8 +250,8 @@ private fun StudioHome() {
         val inputUri = selectedMedia
         if (destination != null && inputUri != null && selectedMediaType == "Foto") {
             try {
-                AppOperationLog.record(context, "Solicitando trabalho de upscale", "scale=4 inputAuthority=${inputUri.authority ?: "unknown"} outputAuthority=${destination.authority ?: "unknown"}")
-                activePhotoWorkId = com.thsantz.aiupscalestudio.worker.PhotoUpscaleWork.enqueue(context, inputUri, destination, 4)
+                AppOperationLog.record(context, "Solicitando trabalho de upscale", "scale=${selectedScale} inputAuthority=${inputUri.authority ?: "unknown"} outputAuthority=${destination.authority ?: "unknown"}")
+                activePhotoWorkId = com.thsantz.aiupscalestudio.worker.PhotoUpscaleWork.enqueue(context, inputUri, destination, selectedScale)
                 AppOperationLog.record(context, "Trabalho de upscale enfileirado", "workId=$activePhotoWorkId")
                 photoProcessing = true
                 photoProgress = null
@@ -476,8 +477,27 @@ private fun StudioHome() {
 
         Card {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Photo AI • Super-resolução 4x", style = MaterialTheme.typography.titleLarge)
+                Text("Photo AI • Super-resolução", style = MaterialTheme.typography.titleLarge)
                 Text("Processamento local em blocos, sem enviar sua foto para servidores.")
+                Text("Fator de ampliação", style = MaterialTheme.typography.titleMedium)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    (2..5).forEach { factor ->
+                        Button(
+                            enabled = !photoProcessing,
+                            onClick = { selectedScale = factor }
+                        ) { Text(if (selectedScale == factor) "✓ ${factor}x" else "${factor}x") }
+                    }
+                }
+                val sourceInfo = imageInspection
+                if (sourceInfo != null) {
+                    val outputWidth = sourceInfo.width.toLong() * selectedScale
+                    val outputHeight = sourceInfo.height.toLong() * selectedScale
+                    Text("Saída estimada: ${outputWidth} × ${outputHeight} px")
+                    Text(
+                        if (selectedScale == 4) "IA nativa 4x."
+                        else "O modelo faz a restauração em 4x e ajusta o tamanho final para ${selectedScale}x por reamostragem."
+                    , style = MaterialTheme.typography.bodySmall)
+                }
                 Button(
                     enabled = selectedMediaType == "Foto" && selectedMedia != null &&
                         imageInspection != null && modelInstalled && !modelDownloading &&
@@ -492,13 +512,13 @@ private fun StudioHome() {
                                 photoStatus = "Este aparelho não atende à recomendação mínima de RAM total do modelo."
                             memoryInfo.availMem < 1536L * 1024L * 1024L ->
                                 photoStatus = "Libere pelo menos 1,5 GB de RAM antes de iniciar."
-                            inspection == null || inspection.estimatedFourXOutputBytes > freeBytes - 64L * 1024L * 1024L ->
-                                photoStatus = "Espaço temporário insuficiente para gerar a imagem 4x."
-                            else -> photoOutputPicker.launch("AI-Upscale-4x.png")
+                            inspection == null || (inspection.estimatedFourXOutputBytes * selectedScale.toLong() * selectedScale.toLong() / 16L) > freeBytes - 64L * 1024L * 1024L ->
+                                photoStatus = "Espaço temporário insuficiente para gerar a imagem ${selectedScale}x."
+                            else -> photoOutputPicker.launch("AI-Upscale-${selectedScale}x.png")
                         }
                     }
                 ) {
-                    Text("Ampliar foto 4x e salvar PNG")
+                    Text("Ampliar foto ${selectedScale}x e salvar PNG")
                 }
                 if (photoProcessing) {
                     Button(
