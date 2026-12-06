@@ -1,11 +1,13 @@
 package com.thsantz.aiupscalestudio.media
 
 import android.content.Context
+import android.media.MediaExtractor
+import android.media.MediaFormat
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 
 /**
- * Lightweight video metadata inspection. It does not decode frames or allocate bitmaps.
+ * Reads container/track metadata only. No frame decoding or video-sized bitmap allocation.
  */
 data class VideoInspection(
     val width: Int,
@@ -15,7 +17,13 @@ data class VideoInspection(
     val mimeType: String?,
     val bitrate: Long?,
     val hasVideo: Boolean,
-    val hasAudio: Boolean?
+    val hasAudio: Boolean?,
+    val videoCodec: String? = null,
+    val audioCodec: String? = null,
+    val frameRate: Float? = null,
+    val colorStandard: Int? = null,
+    val colorTransfer: Int? = null,
+    val colorRange: Int? = null
 ) {
     val durationSeconds: Double get() = durationMs.coerceAtLeast(0L) / 1000.0
     val isPortrait: Boolean get() = height > width
@@ -33,31 +41,68 @@ data class VideoInspection(
 
 object VideoInspector {
     fun inspect(context: Context, uri: Uri): VideoInspection {
-        val retriever = MediaMetadataRetriever()
+        val extractor = MediaExtractor()
+        var videoFormat: MediaFormat? = null
+        var audioFormat: MediaFormat? = null
         try {
-            retriever.setDataSource(context, uri)
-            fun metadata(key: Int): String? = retriever.extractMetadata(key)
-            val width = metadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull() ?: 0
-            val height = metadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull() ?: 0
-            val duration = metadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
-            val rotation = metadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)?.toIntOrNull() ?: 0
-            val mime = metadata(MediaMetadataRetriever.METADATA_KEY_MIMETYPE)
-            val bitrate = metadata(MediaMetadataRetriever.METADATA_KEY_BITRATE)?.toLongOrNull()
-            // null means this Android/provider combination did not expose track metadata.
-            val audioFlag = metadata(MediaMetadataRetriever.METADATA_KEY_HAS_AUDIO)
-            val hasAudio = audioFlag?.let { it == "yes" || it == "1" }
-            return VideoInspection(
-                width = width,
-                height = height,
-                durationMs = duration,
-                rotationDegrees = ((rotation % 360) + 360) % 360,
-                mimeType = mime,
-                bitrate = bitrate,
-                hasVideo = width > 0 && height > 0,
-                hasAudio = hasAudio
-            )
+            extractor.setDataSource(context, uri, null)
+            for (index in 0 until extractor.trackCount) {
+                val format = extractor.getTrackFormat(index)
+                val mime = format.getString(MediaFormat.KEY_MIME) ?: continue
+                when {
+                    mime.startsWith("video/") && videoFormat == null -> videoFormat = format
+                    mime.startsWith("audio/") && audioFormat == null -> audioFormat = format
+                }
+            }
         } finally {
-            retriever.release()
+            extractor.release()
+        }
+
+        val video = videoFormat
+        val width = video?.intOrNull(MediaFormat.KEY_WIDTH) ?: 0
+        val height = video?.intOrNull(MediaFormat.KEY_HEIGHT) ?: 0
+        val durationUs = video?.longOrNull(MediaFormat.KEY_DURATION) ?: 0L
+        val durationMs = durationUs / 1_000L
+
+        // MediaExtractor exposes track dimensions and codecs. Retriever is used only for
+        // container rotation, which is not consistently included in MediaFormat.
+        val rotation = runCatching {
+            MediaMetadataRetriever().useRetriever(context, uri)
+        }.getOrDefault(0)
+
+        return VideoInspection(
+            width = width,
+            height = height,
+            durationMs = durationMs,
+            rotationDegrees = ((rotation % 360) + 360) % 360,
+            mimeType = video?.getStringOrNull(MediaFormat.KEY_MIME),
+            bitrate = video?.intOrNull(MediaFormat.KEY_BIT_RATE)?.toLong(),
+            hasVideo = video != null && width > 0 && height > 0,
+            hasAudio = audioFormat != null,
+            videoCodec = video?.getStringOrNull(MediaFormat.KEY_MIME),
+            audioCodec = audioFormat?.getStringOrNull(MediaFormat.KEY_MIME),
+            frameRate = video?.intOrNull(MediaFormat.KEY_FRAME_RATE)?.toFloat(),
+            colorStandard = video?.intOrNull(MediaFormat.KEY_COLOR_STANDARD),
+            colorTransfer = video?.intOrNull(MediaFormat.KEY_COLOR_TRANSFER),
+            colorRange = video?.intOrNull(MediaFormat.KEY_COLOR_RANGE)
+        )
+    }
+
+    private fun MediaFormat.intOrNull(key: String): Int? =
+        if (containsKey(key)) runCatching { getInteger(key) }.getOrNull() else null
+
+    private fun MediaFormat.longOrNull(key: String): Long? =
+        if (containsKey(key)) runCatching { getLong(key) }.getOrNull() else null
+
+    private fun MediaFormat.getStringOrNull(key: String): String? =
+        if (containsKey(key)) runCatching { getString(key) }.getOrNull() else null
+
+    private fun MediaMetadataRetriever.useRetriever(context: Context, uri: Uri): Int {
+        return try {
+            setDataSource(context, uri)
+            extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)?.toIntOrNull() ?: 0
+        } finally {
+            release()
         }
     }
 }
