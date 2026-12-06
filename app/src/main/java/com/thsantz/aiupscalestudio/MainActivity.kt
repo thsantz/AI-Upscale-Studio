@@ -91,7 +91,7 @@ private fun StudioHome() {
     var modelStatus by remember { mutableStateOf("Verificando modelo…") }
     var benchmarkAcceleration by remember { mutableStateOf(AccelerationPreference.AUTOMATIC) }
     var benchmarkHistory by remember {
-        mutableStateOf(AppOperationLog.snapshot(context).lineSequence().filter { it.contains("Benchmark ONNX concluído") }.takeLast(3).joinToString("\n"))
+        mutableStateOf(AppOperationLog.snapshot(context).lineSequence().filter { it.contains("Benchmark ONNX concluído") }.toList().takeLast(3).joinToString("\n"))
     }
     var photoProcessing by remember { mutableStateOf(false) }
     var photoProgress by remember { mutableStateOf<TileProgress?>(null) }
@@ -438,7 +438,7 @@ private fun StudioHome() {
                                 )
                                 benchmarkHistory = AppOperationLog.snapshot(context).lineSequence()
                                     .filter { it.contains("Benchmark ONNX concluído") }
-                                    .takeLast(3)
+                                    .toList().takeLast(3)
                                     .joinToString("\n")
                             } catch (cancelled: CancellationException) {
                                 throw cancelled
