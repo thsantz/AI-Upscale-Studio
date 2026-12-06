@@ -40,6 +40,7 @@ class RawRgbaTileSink(
     // Pipeline writes tiles sequentially, so one pair of row buffers is sufficient.
     private var pixelRow = IntArray(0)
     private var rgbaRow = ByteArray(0)
+    private var rowByteBuffer: ByteBuffer = ByteBuffer.allocate(0)
     private val currentTileChecksum = CRC32()
 
     val width: Int get() = outputWidth
@@ -114,7 +115,6 @@ class RawRgbaTileSink(
             val rowBytes = Math.multiplyExact(tile.width, BYTES_PER_PIXEL)
             currentTileChecksum.reset()
             ensureRowCapacity(tile.width)
-            val rowBuffer = ByteBuffer.wrap(rgbaRow, 0, rowBytes)
             for (row in 0 until tile.height) {
                 // A large tile can contain many rows; observe cancellation during the write,
                 // not only after the entire tile has reached disk.
@@ -130,14 +130,14 @@ class RawRgbaTileSink(
                 }
 
                 currentTileChecksum.update(rgbaRow, 0, rowBytes)
-                rowBuffer.position(0)
-                rowBuffer.limit(rowBytes)
+                rowByteBuffer.clear()
+                rowByteBuffer.limit(rowBytes)
                 val pixelOffset = (outputTop.toLong() + row) * outputWidth + outputLeft
                 val byteOffset = Math.multiplyExact(pixelOffset, BYTES_PER_PIXEL.toLong())
                 var written = 0L
-                while (rowBuffer.hasRemaining()) {
+                while (rowByteBuffer.hasRemaining()) {
                     currentCoroutineContext().ensureActive()
-                    val count = fileChannel.write(rowBuffer, byteOffset + written)
+                    val count = fileChannel.write(rowByteBuffer, byteOffset + written)
                     if (count <= 0) throw IOException("Não foi possível gravar a linha RGBA.")
                     written += count
                 }
@@ -148,6 +148,7 @@ class RawRgbaTileSink(
         if (pixelRow.size < width) {
             pixelRow = IntArray(width)
             rgbaRow = ByteArray(Math.multiplyExact(width, BYTES_PER_PIXEL))
+            rowByteBuffer = ByteBuffer.wrap(rgbaRow)
         }
     }
 
@@ -182,6 +183,7 @@ class RawRgbaTileSink(
         finished = true
         pixelRow = IntArray(0)
         rgbaRow = ByteArray(0)
+        rowByteBuffer = ByteBuffer.allocate(0)
     }
 
     override suspend fun abort() = withContext(Dispatchers.IO) {
@@ -198,6 +200,7 @@ class RawRgbaTileSink(
         finished = false
         pixelRow = IntArray(0)
         rgbaRow = ByteArray(0)
+        rowByteBuffer = ByteBuffer.allocate(0)
     }
 
     companion object {
