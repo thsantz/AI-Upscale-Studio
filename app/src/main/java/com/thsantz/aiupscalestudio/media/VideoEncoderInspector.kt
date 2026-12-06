@@ -1,0 +1,73 @@
+package com.thsantz.aiupscalestudio.media
+
+import android.media.MediaCodecInfo
+import android.media.MediaCodecList
+import android.media.MediaFormat
+import android.util.Range
+
+/**
+ * Queries hardware/software encoder capabilities without creating an encoder or allocating
+ * video buffers. The result is advisory; the actual configure() call remains authoritative.
+ */
+data class VideoEncoderCapability(
+    val codecName: String,
+    val mimeType: String,
+    val widthAlignment: Int,
+    val heightAlignment: Int,
+    val widthRange: Range<Int>,
+    val heightRange: Range<Int>,
+    val bitrateRange: Range<Int>,
+    val maxSupportedFrameRate: Double
+) {
+    fun supports(width: Int, height: Int, frameRate: Double): Boolean {
+        if (width <= 0 || height <= 0 || frameRate <= 0.0) return false
+        if (!widthRange.contains(width) || !heightRange.contains(height)) return false
+        return runCatching {
+            width % widthAlignment == 0 &&
+                height % heightAlignment == 0 &&
+                frameRate <= maxSupportedFrameRate &&
+                MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos
+                    .firstOrNull { it.name == codecName }
+                    ?.getCapabilitiesForType(mimeType)
+                    ?.videoCapabilities
+                    ?.areSizeAndRateSupported(width, height, frameRate) == true
+        }.getOrDefault(false)
+    }
+}
+
+object VideoEncoderInspector {
+    const val MIME_H264 = "video/avc"
+
+    /**
+     * Returns the first regular encoder advertising H.264. Hardware acceleration is
+     * reported separately so callers can prefer it without assuming every device has one.
+     */
+    fun findH264Encoders(): List<VideoEncoderCapability> {
+        return MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos
+            .asSequence()
+            .filter { it.isEncoder }
+            .mapNotNull { info -> capabilityOrNull(info, MIME_H264) }
+            .sortedByDescending { it.codecName.contains("google", ignoreCase = true).not() }
+            .toList()
+    }
+
+    private fun capabilityOrNull(
+        info: MediaCodecInfo,
+        mime: String
+    ): VideoEncoderCapability? = runCatching {
+        val type = info.supportedTypes.firstOrNull { it.equals(mime, ignoreCase = true) }
+            ?: return null
+        val video = info.getCapabilitiesForType(type).videoCapabilities ?: return null
+        val rates = video.supportedFrameRates
+        VideoEncoderCapability(
+            codecName = info.name,
+            mimeType = type,
+            widthAlignment = video.widthAlignment.coerceAtLeast(1),
+            heightAlignment = video.heightAlignment.coerceAtLeast(1),
+            widthRange = video.supportedWidths,
+            heightRange = video.supportedHeights,
+            bitrateRange = video.bitrateRange,
+            maxSupportedFrameRate = rates.upper.toDouble()
+        )
+    }.getOrNull()
+}
