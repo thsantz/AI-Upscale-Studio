@@ -2,6 +2,7 @@ package com.thsantz.aiupscalestudio.media
 
 import android.media.MediaCodecInfo
 import android.media.MediaCodecList
+import android.os.Build
 import android.util.Range
 
 /**
@@ -70,9 +71,9 @@ object VideoDecoderInspector {
         VideoDecoderCapability(
             codecName = info.name,
             mimeType = mime,
-            isHardwareAccelerated = info.isHardwareAccelerated,
-            isSoftwareOnly = info.isSoftwareOnly,
-            isVendor = info.isVendor,
+            isHardwareAccelerated = if (Build.VERSION.SDK_INT >= 29) info.isHardwareAccelerated else false,
+            isSoftwareOnly = if (Build.VERSION.SDK_INT >= 29) info.isSoftwareOnly else false,
+            isVendor = if (Build.VERSION.SDK_INT >= 29) info.isVendor else false,
             widthAlignment = video.widthAlignment.coerceAtLeast(1),
             heightAlignment = video.heightAlignment.coerceAtLeast(1),
             widthRange = video.supportedWidths,
