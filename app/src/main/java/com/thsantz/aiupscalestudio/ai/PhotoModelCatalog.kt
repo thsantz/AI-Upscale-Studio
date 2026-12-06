@@ -56,16 +56,16 @@ object PhotoModelCatalog {
         descriptor = ModelDescriptor(
             id = "realesr-general-x4v3-onnx-fp32",
             displayName = "Real-ESRGAN General x4v3",
-            version = "onnx-fbf48e9",
+            version = "onnx-fbf48e9a04822e36716d5217ba1dbc823698bd5c",
             mediaKinds = setOf(MediaKind.PHOTO),
             scaleFactors = setOf(4),
-            downloadSizeBytes = 4_870_000L,
+            downloadSizeBytes = 4_871_181L,
             licenseName = "BSD-3-Clause",
             requiresNetworkDownload = true
         ),
         remote = RemoteOnnxModel(
             id = "realesr-general-x4v3-onnx-fp32",
-            downloadUrl = "https://huggingface.co/Heliosoph/realesrgan-onnx/resolve/fbf48e9/realesr-general-x4v3.onnx",
+            downloadUrl = "https://huggingface.co/Heliosoph/realesrgan-onnx/resolve/fbf48e9a04822e36716d5217ba1dbc823698bd5c/realesr-general-x4v3.onnx",
             fileName = "realesr-general-x4v3-fp32.onnx",
             expectedSha256 = "09b757accd747d7e423c1d352b3e8f23e77cc5742d04bae958d4eb8082b76fa4",
             maximumDownloadBytes = 12L * 1024L * 1024L
