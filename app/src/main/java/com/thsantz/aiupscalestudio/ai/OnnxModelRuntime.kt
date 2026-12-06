@@ -53,7 +53,8 @@ object OnnxModelRuntime {
         expectedSha256: String,
         preference: AccelerationPreference,
         availableProcessors: Int = Runtime.getRuntime().availableProcessors(),
-        availableMemoryBytes: Long = Long.MAX_VALUE
+        availableMemoryBytes: Long = Long.MAX_VALUE,
+        availableMemoryBytesProvider: (() -> Long)? = null
     ): OnnxModelSession = withContext(Dispatchers.IO) {
         require(expectedSha256.matches(Regex("[a-fA-F0-9]{64}"))) {
             "O SHA-256 esperado deve conter 64 caracteres hexadecimais."
@@ -74,7 +75,7 @@ object OnnxModelRuntime {
         val policy = OnnxRuntimePolicy.forDevice(
             preference = preference,
             availableProcessors = availableProcessors,
-            availableMemoryBytes = availableMemoryBytes
+            availableMemoryBytes = availableMemoryBytesProvider?.invoke() ?: availableMemoryBytes
         )
         val environment = OrtEnvironment.getEnvironment()
         try {
