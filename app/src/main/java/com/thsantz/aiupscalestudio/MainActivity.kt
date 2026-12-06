@@ -23,11 +23,19 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -527,10 +535,16 @@ private fun StudioHome() {
                         Text("$label • ${info.id.toString().take(8)}", style = MaterialTheme.typography.bodySmall)
                     }
                 }
-                processedPreviewBitmap?.let { bitmap ->
+                val originalPreview = previewBitmap
+                val enhancedPreview = processedPreviewBitmap
+                if (originalPreview != null && enhancedPreview != null &&
+                    !originalPreview.isRecycled && !enhancedPreview.isRecycled
+                ) {
+                    BeforeAfterComparison(original = originalPreview, enhanced = enhancedPreview)
+                } else if (enhancedPreview != null && !enhancedPreview.isRecycled) {
                     Text("Prévia do resultado 4x", style = MaterialTheme.typography.titleMedium)
                     Image(
-                        bitmap = bitmap.asImageBitmap(),
+                        bitmap = enhancedPreview.asImageBitmap(),
                         contentDescription = "Prévia reduzida da imagem ampliada por IA",
                         modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp),
                         contentScale = ContentScale.Fit
@@ -635,6 +649,54 @@ private fun StudioHome() {
             }
         }
         Text("O upscale fotográfico 4x usa inferência ONNX local e exporta PNG. O motor de vídeo ainda está em desenvolvimento.", style = MaterialTheme.typography.bodySmall)
+    }
+}
+
+@Composable
+private fun BeforeAfterComparison(original: Bitmap, enhanced: Bitmap) {
+    var reveal by remember(original, enhanced) { mutableStateOf(0.5f) }
+
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("Compare antes e depois", style = MaterialTheme.typography.titleMedium)
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clipToBounds()
+        ) {
+            Image(
+                bitmap = enhanced.asImageBitmap(),
+                contentDescription = "Resultado ampliado por IA",
+                modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp),
+                contentScale = ContentScale.Fit
+            )
+            Image(
+                bitmap = original.asImageBitmap(),
+                contentDescription = "Imagem original",
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 360.dp)
+                    .drawWithContent {
+                        clipRect(right = size.width * reveal) {
+                            this@drawWithContent.drawContent()
+                        }
+                    },
+                contentScale = ContentScale.Fit
+            )
+        }
+        Slider(
+            value = reveal,
+            onValueChange = { reveal = it.coerceIn(0f, 1f) },
+            valueRange = 0f..1f
+        )
+        Row(modifier = Modifier.fillMaxWidth()) {
+            Text("Original", style = MaterialTheme.typography.labelMedium)
+            Spacer(modifier = Modifier.weight(1f))
+            Text("IA 4×", style = MaterialTheme.typography.labelMedium)
+        }
+        Text(
+            "Arraste o controle para revelar o resultado. A comparação usa prévias reduzidas; o PNG exportado mantém a resolução completa.",
+            style = MaterialTheme.typography.bodySmall
+        )
     }
 }
 
