@@ -60,6 +60,8 @@ class TileCheckpointStore(
 
     @Synchronized
     fun load(): Int {
+        completed.fill(false)
+        checksums.fill(0L)
         if (!checkpointFile.isFile) return 0
         return try {
             DataInputStream(FileInputStream(checkpointFile)).use { input ->
@@ -93,13 +95,14 @@ class TileCheckpointStore(
     fun markCompleted(tileIndex: Int, checksum: Long): Int {
         require(tileIndex in 0 until tileCount)
         if (completed[tileIndex] && checksums[tileIndex] == checksum) return completed.count { it }
+        val previousCompleted = completed[tileIndex]
         val previousChecksum = checksums[tileIndex]
         completed[tileIndex] = true
         checksums[tileIndex] = checksum
         try {
             persistAtomically()
         } catch (failure: Exception) {
-            completed[tileIndex] = false
+            completed[tileIndex] = previousCompleted
             checksums[tileIndex] = previousChecksum
             throw failure
         }
