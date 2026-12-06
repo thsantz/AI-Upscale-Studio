@@ -31,9 +31,18 @@ object ImageDecoder {
         require(maxDimension in 256..8192) { "Limite de prévia inválido." }
 
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
-            ?: throw IllegalArgumentException("Não foi possível abrir a imagem.")
-        require(bounds.outWidth > 0 && bounds.outHeight > 0) { "Imagem inválida ou formato não suportado." }
+        val boundsDecoded = resolver.openImageInputStream(uri)?.use {
+            BitmapFactory.decodeStream(it, null, bounds)
+        }
+        if (boundsDecoded == null && (bounds.outWidth <= 0 || bounds.outHeight <= 0)) {
+            throw IllegalArgumentException(
+                "O provedor do arquivo não conseguiu fornecer uma imagem decodificável. " +
+                    "Tente salvar a foto no aparelho e selecioná-la novamente."
+            )
+        }
+        require(bounds.outWidth > 0 && bounds.outHeight > 0) {
+            "Imagem inválida ou formato não suportado pelo decodificador Android."
+        }
 
         var sample = 1
         while (max(bounds.outWidth / sample, bounds.outHeight / sample) > maxDimension) {
@@ -44,10 +53,13 @@ object ImageDecoder {
             inSampleSize = sample
             inPreferredConfig = Bitmap.Config.ARGB_8888
         }
-        val decoded = resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }
-            ?: throw IllegalArgumentException("Falha ao decodificar a prévia.")
+        val decoded = resolver.openImageInputStream(uri)?.use {
+            BitmapFactory.decodeStream(it, null, options)
+        } ?: throw IllegalArgumentException(
+            "O arquivo foi localizado, mas o provedor não conseguiu reabri-lo para decodificação."
+        )
 
-        val orientation = resolver.openInputStream(uri)?.use { stream ->
+        val orientation = resolver.openImageInputStream(uri)?.use { stream ->
             runCatching {
                 ExifInterface(stream).getAttributeInt(
                     ExifInterface.TAG_ORIENTATION,
@@ -77,3 +89,13 @@ object ImageDecoder {
         }
     }
 }
+
+
+/**
+ * Some document providers expose a readable asset descriptor even when
+ * ContentResolver.openInputStream() returns null. Keep this fallback local to
+ * the URI decoder so cloud/document providers get a second supported access path.
+ */
+private fun ContentResolver.openImageInputStream(uri: Uri) =
+    runCatching { openInputStream(uri) }.getOrNull()
+        ?: runCatching { openAssetFileDescriptor(uri, "r")?.createInputStream() }.getOrNull()
