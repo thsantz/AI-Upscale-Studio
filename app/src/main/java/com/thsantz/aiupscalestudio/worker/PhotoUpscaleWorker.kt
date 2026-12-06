@@ -15,6 +15,7 @@ import com.thsantz.aiupscalestudio.ai.OnnxBitmapTileInference
 import com.thsantz.aiupscalestudio.ai.PhotoModelCatalog
 import com.thsantz.aiupscalestudio.ai.PhotoModelInstaller
 import com.thsantz.aiupscalestudio.device.AdaptiveTilePolicy
+import com.thsantz.aiupscalestudio.device.DeviceAccelerationPolicy
 import com.thsantz.aiupscalestudio.device.ThermalStatusInspector
 import com.thsantz.aiupscalestudio.device.ThermalLevel
 import com.thsantz.aiupscalestudio.media.PhotoProcessingArtifact
@@ -104,6 +105,7 @@ class PhotoUpscaleWorker(
             session = PhotoModelInstaller.installAndOpen(
                 asset = asset,
                 privateModelsDirectory = modelDirectory,
+                acceleration = DeviceAccelerationPolicy.currentPhotoPreference(),
                 availableMemoryBytes = memory.availMem,
                 availableMemoryBytesProvider = {
                     applicationContext.getSystemService(android.app.ActivityManager::class.java)
