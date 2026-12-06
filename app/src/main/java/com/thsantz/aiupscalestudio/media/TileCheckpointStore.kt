@@ -52,6 +52,7 @@ class TileCheckpointStore(
     private val identityHash = sha256(identity.stableKey())
     private val checkpointFile = File(directory, "tile-$identityHash.chk")
     private val completed = BooleanArray(tileCount)
+    private val checksums = LongArray(tileCount)
 
     init {
         require(tileCount > 0)
@@ -73,11 +74,13 @@ class TileCheckpointStore(
                 require(input.read() == -1) { "Dados extras no checkpoint." }
                 for (index in 0 until tileCount) {
                     completed[index] = (bits[index / 8].toInt() and (1 shl (index % 8))) != 0
+                    checksums[index] = input.readLong()
                 }
                 completed.count { it }
             }
         } catch (_: Exception) {
             completed.fill(false)
+            checksums.fill(0L)
             0
         }
     }
@@ -87,17 +90,43 @@ class TileCheckpointStore(
      * Repeated calls for the same tile are safe and idempotent.
      */
     @Synchronized
-    fun markCompleted(tileIndex: Int): Int {
+    fun markCompleted(tileIndex: Int, checksum: Long): Int {
         require(tileIndex in 0 until tileCount)
-        if (completed[tileIndex]) return completed.count { it }
+        if (completed[tileIndex] && checksums[tileIndex] == checksum) return completed.count { it }
+        val previousChecksum = checksums[tileIndex]
         completed[tileIndex] = true
+        checksums[tileIndex] = checksum
         try {
             persistAtomically()
         } catch (failure: Exception) {
             completed[tileIndex] = false
+            checksums[tileIndex] = previousChecksum
             throw failure
         }
         return completed.count { it }
+    }
+
+    @Synchronized
+    fun checksum(tileIndex: Int): Long? {
+        require(tileIndex in 0 until tileCount)
+        return if (completed[tileIndex]) checksums[tileIndex] else null
+    }
+
+    @Synchronized
+    fun invalidate(tileIndex: Int): Boolean {
+        require(tileIndex in 0 until tileCount)
+        if (!completed[tileIndex]) return true
+        completed[tileIndex] = false
+        val previousChecksum = checksums[tileIndex]
+        checksums[tileIndex] = 0L
+        return try {
+            persistAtomically()
+            true
+        } catch (_: Exception) {
+            completed[tileIndex] = true
+            checksums[tileIndex] = previousChecksum
+            false
+        }
     }
 
     @Synchronized
@@ -115,7 +144,10 @@ class TileCheckpointStore(
     @Synchronized
     fun clear(): Boolean {
         val deleted = !checkpointFile.exists() || checkpointFile.delete()
-        if (deleted) completed.fill(false)
+        if (deleted) {
+            completed.fill(false)
+            checksums.fill(0L)
+        }
         return deleted
     }
 
@@ -138,6 +170,7 @@ class TileCheckpointStore(
                 output.writeInt(tileCount)
                 output.writeInt(bits.size)
                 output.write(bits)
+                checksums.forEach(output::writeLong)
                 output.flush()
                 stream.fd.sync()
             }
@@ -166,6 +199,6 @@ class TileCheckpointStore(
 
     companion object {
         private const val MAGIC = 0x41555043 // AUPC
-        private const val VERSION = 1
+        private const val VERSION = 2
     }
 }
