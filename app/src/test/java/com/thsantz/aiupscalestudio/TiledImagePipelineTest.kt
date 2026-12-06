@@ -369,12 +369,12 @@ class TiledImagePipelineTest {
                 override suspend fun writeCore(tile: Int, outputLeft: Int, outputTop: Int) {
                     processed += tile
                 }
-                override suspend fun commitTile() { flushCount++ }
+                override suspend fun commitTile(tileIndex: Int, outputLeft: Int, outputTop: Int, width: Int, height: Int): Long { flushCount++; return tileIndex.toLong() }
                 override suspend fun finish() = Unit
                 override suspend fun abort() = Unit
             },
             completedTileIndices = skipped,
-            onTileCommitted = { committed += it },
+            onTileCommitted = { tileIndex, checksum -> assertEquals(tileIndex.toLong(), checksum); committed += tileIndex },
             onProgress = { progress = it }
         )
         val expected = planned.indices.filterNot { it in skipped }
