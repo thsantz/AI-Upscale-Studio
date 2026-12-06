@@ -3,9 +3,10 @@ package com.thsantz.aiupscalestudio.device
 /**
  * Chooses a source tile size from free RAM and current thermal headroom.
  *
- * The model's published tile edge remains a hard upper bound. Keep the full
- * recommended tile available on devices with a healthy post-model memory reserve:
- * very small tiles multiply ONNX invocation overhead without reducing total pixels.
+ * Thresholds are intentionally expressed in GiB and leave room for the ONNX
+ * session plus Android bitmap/tensor allocations. In particular, devices with
+ * roughly 1.7 GiB free after model load can use 96px tiles instead of falling
+ * all the way back to 64px because they are a few MiB below 2 GiB.
  */
 object AdaptiveTilePolicy {
     fun choose(
@@ -21,14 +22,15 @@ object AdaptiveTilePolicy {
 
         val memoryBasedEdge = when {
             availableRamBytes < 1536L * MIB -> minimumTileEdge
-            availableRamBytes < 1792L * MIB -> minOf(96, recommendedTileEdge)
+            availableRamBytes < 2560L * MIB -> minOf(96, recommendedTileEdge)
             else -> recommendedTileEdge
         }
         val thermalLimitedEdge = when (thermalLevel) {
             ThermalLevel.NORMAL, ThermalLevel.LIGHT -> recommendedTileEdge
-            ThermalLevel.MODERATE, ThermalLevel.UNKNOWN -> minOf(96, recommendedTileEdge)
+            ThermalLevel.MODERATE -> minOf(96, recommendedTileEdge)
             ThermalLevel.SEVERE, ThermalLevel.CRITICAL,
             ThermalLevel.EMERGENCY, ThermalLevel.SHUTDOWN -> minimumTileEdge
+            ThermalLevel.UNKNOWN -> minOf(96, recommendedTileEdge)
         }
         return minOf(memoryBasedEdge, thermalLimitedEdge)
             .coerceIn(minimumTileEdge, recommendedTileEdge)
