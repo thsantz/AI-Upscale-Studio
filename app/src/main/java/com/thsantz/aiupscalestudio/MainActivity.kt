@@ -46,6 +46,7 @@ import com.thsantz.aiupscalestudio.ai.ModelDownloadProgress
 import com.thsantz.aiupscalestudio.diagnostics.AppOperationLog
 import com.thsantz.aiupscalestudio.ai.OnnxBitmapTileInference
 import com.thsantz.aiupscalestudio.ai.PhotoModelInstaller
+import com.thsantz.aiupscalestudio.core.AccelerationPreference
 import com.thsantz.aiupscalestudio.media.PhotoTileProcessor
 import com.thsantz.aiupscalestudio.media.TileProgress
 import com.thsantz.aiupscalestudio.media.RgbaPreviewDecoder
@@ -88,6 +89,7 @@ private fun StudioHome() {
     var modelValidating by remember { mutableStateOf(false) }
     var modelProgress by remember { mutableStateOf<ModelDownloadProgress?>(null) }
     var modelStatus by remember { mutableStateOf("Verificando modelo…") }
+    var benchmarkAcceleration by remember { mutableStateOf(AccelerationPreference.AUTOMATIC) }
     var photoProcessing by remember { mutableStateOf(false) }
     var photoProgress by remember { mutableStateOf<TileProgress?>(null) }
     var photoStatus by remember { mutableStateOf("Selecione uma foto e instale o modelo para começar.") }
@@ -345,12 +347,19 @@ private fun StudioHome() {
                 ) {
                     Text(if (modelInstalled) "Modelo instalado" else if (modelDownloading) "Baixando…" else "Baixar modelo 4x")
                 }
+                Text("Backend do teste de desempenho", style = MaterialTheme.typography.titleMedium)
+                Text("Automático usa XNNPACK; NNAPI tenta aceleração do sistema e pode recorrer à CPU. CPU força execução na CPU.", style = MaterialTheme.typography.bodySmall)
+                androidx.compose.foundation.layout.Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(enabled = !modelValidating, onClick = { benchmarkAcceleration = AccelerationPreference.AUTOMATIC }) { Text(if (benchmarkAcceleration == AccelerationPreference.AUTOMATIC) "✓ Auto" else "Auto") }
+                    Button(enabled = !modelValidating, onClick = { benchmarkAcceleration = AccelerationPreference.GPU_PREFERRED }) { Text(if (benchmarkAcceleration == AccelerationPreference.GPU_PREFERRED) "✓ NNAPI" else "NNAPI") }
+                    Button(enabled = !modelValidating, onClick = { benchmarkAcceleration = AccelerationPreference.CPU_ONLY }) { Text(if (benchmarkAcceleration == AccelerationPreference.CPU_ONLY) "✓ CPU" else "CPU") }
+                }
                 Button(
                     enabled = modelInstalled && !modelDownloading && !modelValidating && !photoProcessing,
                     onClick = {
                         coroutineScope.launch {
                             modelValidating = true
-                            AppOperationLog.record(context, "Teste ONNX iniciado", "model=${modelAsset.descriptor.id}")
+                            AppOperationLog.record(context, "Teste ONNX iniciado", "model=${modelAsset.descriptor.id} requested_backend=$benchmarkAcceleration")
                             modelStatus = "Carregando o modelo e executando um teste real de 4x…"
                             var session: com.thsantz.aiupscalestudio.ai.OnnxModelSession? = null
                             var inputBitmap: Bitmap? = null
@@ -363,6 +372,7 @@ private fun StudioHome() {
                                 val openedSession = PhotoModelInstaller.installAndOpen(
                                     asset = modelAsset,
                                     privateModelsDirectory = modelDirectory,
+                                    acceleration = benchmarkAcceleration,
                                     availableMemoryBytes = benchmarkMemory.availMem,
                                     availableMemoryBytesProvider = {
                                         context.getSystemService(ActivityManager::class.java)?.getMemoryInfo(benchmarkMemory)
@@ -421,7 +431,7 @@ private fun StudioHome() {
                                 AppOperationLog.record(
                                     context,
                                     "Benchmark ONNX concluído",
-                                    "input=${benchmarkEdge}x$benchmarkEdge output=${expectedOutputEdge}x$expectedOutputEdge warmup_ms=$warmupMs runs_ms=${measuredRunsMs.joinToString(",")} median_ms=$medianInferenceMs average_ms=$averageInferenceMs output_megapixels_per_second=${String.format("%.3f", medianThroughputMpxPerSecond)} backend=$backend threads=${openedSession.intraOpThreads} available_memory_bytes=${benchmarkMemory.availMem} session_open_ms=$modelOpenMs total_benchmark_ms=$totalSmokeMs fallback=${openedSession.fallbackReason ?: "none"}; synthetic model-sized tile benchmark, not a full-photo timing"
+                                    "input=${benchmarkEdge}x$benchmarkEdge output=${expectedOutputEdge}x$expectedOutputEdge warmup_ms=$warmupMs runs_ms=${measuredRunsMs.joinToString(",")} median_ms=$medianInferenceMs average_ms=$averageInferenceMs output_megapixels_per_second=${String.format("%.3f", medianThroughputMpxPerSecond)} requested_backend=$benchmarkAcceleration backend=$backend threads=${openedSession.intraOpThreads} available_memory_bytes=${benchmarkMemory.availMem} session_open_ms=$modelOpenMs total_benchmark_ms=$totalSmokeMs fallback=${openedSession.fallbackReason ?: "none"}; synthetic model-sized tile benchmark, not a full-photo timing"
                                 )
                             } catch (cancelled: CancellationException) {
                                 throw cancelled
