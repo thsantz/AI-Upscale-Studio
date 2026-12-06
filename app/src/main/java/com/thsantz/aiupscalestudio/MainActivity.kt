@@ -312,7 +312,9 @@ private fun StudioHome() {
                             Text("Taxa de quadros: ${info.frameRate?.let { "${String.format("%.2f", it)} FPS" } ?: "não informada"}")
                             Text("Metadados de cor: ${info.colorStandard?.let { "padrão $it" } ?: "padrão não informado"} • ${info.colorTransfer?.let { "transferência $it" } ?: "transferência não informada"} • ${info.colorRange?.let { "faixa $it" } ?: "faixa não informada"}")
                             Text("Saída estimada em 4×: ${runCatching { val size = info.outputDimensions(); "${size.first} × ${size.second}" }.getOrElse { "indisponível" }}")
-                            Text("A inspeção está pronta; decodificação e exportação ainda não estão disponíveis.", style = MaterialTheme.typography.bodySmall)
+                            Text("Plano inicial 2×: ${runCatching { val plan = com.thsantz.aiupscalestudio.media.VideoProcessingPlan.create(info, scale = 2); "${plan.outputWidth} × ${plan.outputHeight} • ${String.format("%.1f", plan.frameRate)} FPS • bitrate ${formatBytes(plan.outputBitrate.toLong() / 8)}/s" }.getOrElse { it.message ?: "não disponível" }}")
+                            Text("Memória bruta estimada por quadro: ${runCatching { val plan = com.thsantz.aiupscalestudio.media.VideoProcessingPlan.create(info, scale = 2); "entrada ${formatBytes(plan.estimatedDecodedFrameBytes)} • saída ${formatBytes(plan.estimatedOutputFrameBytes)}" }.getOrElse { "não calculada" }}")
+                            Text("Planejamento concluído; decodificação, upscale e exportação ainda não estão disponíveis.", style = MaterialTheme.typography.bodySmall)
                         } else if (inspectionError != null) {
                             Text("Não foi possível analisar: $inspectionError", style = MaterialTheme.typography.bodySmall)
                         } else {
