@@ -144,6 +144,11 @@ class PhotoUpscaleWorker(
             var cropTotalNanos = 0L
             var writeTotalNanos = 0L
             var thermalWaitMs = 0L
+            var memoryWaitMs = 0L
+            val memoryPacing = com.thsantz.aiupscalestudio.device.MemoryPacingController(
+                initialAvailableBytes = processingMemory.availMem
+            )
+            var lastMemoryPressure = memoryPacing.pressure
             val processor = PhotoTileProcessor(
                 contentResolver = applicationContext.contentResolver,
                 cacheDirectory = File(applicationContext.cacheDir, "photo_tiles")
@@ -197,6 +202,31 @@ class PhotoUpscaleWorker(
                     setForegroundAsync(createForegroundInfo(percent, "$status ($percent%)"))
                 },
                 onBeforeTile = { completedTiles, totalTiles ->
+                    val liveMemory = android.app.ActivityManager.MemoryInfo()
+                    applicationContext.getSystemService(android.app.ActivityManager::class.java)
+                        ?.getMemoryInfo(liveMemory)
+                    val memoryPressure = memoryPacing.observe(liveMemory.availMem, liveMemory.lowMemory)
+                    if (memoryPressure != lastMemoryPressure) {
+                        AppOperationLog.record(
+                            applicationContext,
+                            "Pressão de memória durante upscale",
+                            "from=$lastMemoryPressure to=$memoryPressure availableRamBytes=${liveMemory.availMem} lowMemory=${liveMemory.lowMemory} completedTiles=$completedTiles totalTiles=$totalTiles"
+                        )
+                        lastMemoryPressure = memoryPressure
+                    }
+                    val memoryDelayMs = memoryPacing.delayBeforeNextTileMs()
+                    if (memoryDelayMs > 0L) {
+                        setProgressAsync(workDataOf(
+                            KEY_PERCENT to (completedTiles * 100 / totalTiles.coerceAtLeast(1)),
+                            KEY_STATUS to "Protegendo memória disponível • $memoryPressure"
+                        ))
+                        val memoryWaitStartedAt = android.os.SystemClock.elapsedRealtime()
+                        try {
+                            delay(memoryDelayMs)
+                        } finally {
+                            memoryWaitMs += (android.os.SystemClock.elapsedRealtime() - memoryWaitStartedAt).coerceAtLeast(0L)
+                        }
+                    }
                     val sampledThermal = ThermalStatusInspector.current(applicationContext)
                     val currentThermal = thermalPacing.observe(sampledThermal)
                     if (currentThermal != lastThermalLevel) {
@@ -240,7 +270,7 @@ class PhotoUpscaleWorker(
             AppOperationLog.record(
                 applicationContext,
                 "Resumo final de desempenho do upscale",
-                "tiles=$measuredTiles elapsedMs=$totalProcessingMs thermalWaitMs=$thermalWaitMs activeProcessingMs=${(totalProcessingMs - thermalWaitMs).coerceAtLeast(0L)} throughputTilesPerSecond=${"%.3f".format(java.util.Locale.US, tilesPerSecond)} avgReadMs=${readTotalNanos / timingDivisor / 1_000_000} avgInferenceMs=${inferenceTotalNanos / timingDivisor / 1_000_000} avgCropMs=${cropTotalNanos / timingDivisor / 1_000_000} avgWriteMs=${writeTotalNanos / timingDivisor / 1_000_000} thermalLevelAtEnd=$lastThermalLevel output=${artifact!!.width}x${artifact!!.height}"
+                "tiles=$measuredTiles elapsedMs=$totalProcessingMs thermalWaitMs=$thermalWaitMs memoryWaitMs=$memoryWaitMs activeProcessingMs=${(totalProcessingMs - thermalWaitMs - memoryWaitMs).coerceAtLeast(0L)} finalMemoryPressure=$lastMemoryPressure throughputTilesPerSecond=${"%.3f".format(java.util.Locale.US, tilesPerSecond)} avgReadMs=${readTotalNanos / timingDivisor / 1_000_000} avgInferenceMs=${inferenceTotalNanos / timingDivisor / 1_000_000} avgCropMs=${cropTotalNanos / timingDivisor / 1_000_000} avgWriteMs=${writeTotalNanos / timingDivisor / 1_000_000} thermalLevelAtEnd=$lastThermalLevel output=${artifact!!.width}x${artifact!!.height}"
             )
 
             stage = "exportação PNG"
