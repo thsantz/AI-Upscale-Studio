@@ -3,7 +3,6 @@ package com.thsantz.aiupscalestudio.ai
 import ai.onnxruntime.OnnxTensor
 import ai.onnxruntime.TensorInfo
 import android.graphics.Bitmap
-import android.graphics.Color
 import com.thsantz.aiupscalestudio.media.TileInference
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
@@ -83,9 +82,10 @@ class OnnxBitmapTileInference(
                 for (x in 0 until inputWidth) {
                     val index = rowOffset + x
                     val color = inputPixels[index]
-                    val red = Color.red(color) * spec.inputScale + spec.inputBias
-                    val green = Color.green(color) * spec.inputScale + spec.inputBias
-                    val blue = Color.blue(color) * spec.inputScale + spec.inputBias
+                    // Bitmap pixels are ARGB ints; extract channels directly in the hot loop.
+                    val red = ((color ushr 16) and 0xFF) * spec.inputScale + spec.inputBias
+                    val green = ((color ushr 8) and 0xFF) * spec.inputScale + spec.inputBias
+                    val blue = (color and 0xFF) * spec.inputScale + spec.inputBias
                     if (spec.channelOrder == ModelChannelOrder.RGB) {
                         tensorData.put(index, red)
                         tensorData.put(planeSize + index, green)
@@ -155,7 +155,7 @@ class OnnxBitmapTileInference(
                                 val red = ((redValue * spec.outputScale + spec.outputBias).roundToInt()).coerceIn(0, 255)
                                 val greenValue = ((green * spec.outputScale + spec.outputBias).roundToInt()).coerceIn(0, 255)
                                 val blue = ((blueValue * spec.outputScale + spec.outputBias).roundToInt()).coerceIn(0, 255)
-                                rowPixels[x] = Color.rgb(red, greenValue, blue)
+                                rowPixels[x] = (0xFF shl 24) or (red shl 16) or (greenValue shl 8) or blue
                             }
                             outputBitmap.setPixels(rowPixels, 0, expectedWidth, 0, y, expectedWidth, 1)
                         }
