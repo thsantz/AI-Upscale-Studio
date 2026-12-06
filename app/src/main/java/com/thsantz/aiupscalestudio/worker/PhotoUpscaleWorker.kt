@@ -416,7 +416,15 @@ class PhotoUpscaleWorker(
             .setOngoing(percent < 100)
             .setProgress(100, percent, false)
             .build()
-        return ForegroundInfo(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROCESSING)
+        return when {
+            Build.VERSION.SDK_INT >= 35 -> ForegroundInfo(
+                NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROCESSING
+            )
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q -> ForegroundInfo(
+                NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
+            )
+            else -> ForegroundInfo(NOTIFICATION_ID, notification)
+        }
     }
 
     companion object {
