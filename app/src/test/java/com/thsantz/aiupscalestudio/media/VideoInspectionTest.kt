@@ -27,6 +27,23 @@ class VideoInspectionTest {
         assertFalse(noDuration.isValid)
     }
 
+    @Test
+    fun usesTrackDurationWhenAvailable() {
+        assertEquals(12_500L, VideoInspection.resolveDurationMs(12_500_000L, 13_000L))
+    }
+
+    @Test
+    fun fallsBackToContainerDurationWhenTrackOmitsIt() {
+        assertEquals(13_000L, VideoInspection.resolveDurationMs(null, 13_000L))
+        assertEquals(13_000L, VideoInspection.resolveDurationMs(0L, 13_000L))
+    }
+
+    @Test
+    fun returnsZeroWhenBothDurationSourcesAreMissing() {
+        assertEquals(0L, VideoInspection.resolveDurationMs(null, null))
+        assertEquals(0L, VideoInspection.resolveDurationMs(-1L, 0L))
+    }
+
     @Test(expected = IllegalArgumentException::class)
     fun rejectsUnsupportedScale() {
         val info = VideoInspection(640, 480, 1_000, 0, "video/avc", null, true, null)
