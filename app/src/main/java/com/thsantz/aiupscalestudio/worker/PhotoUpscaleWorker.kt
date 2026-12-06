@@ -104,6 +104,11 @@ class PhotoUpscaleWorker(
                 asset = asset,
                 privateModelsDirectory = modelDirectory,
                 availableMemoryBytes = memory.availMem,
+                availableMemoryBytesProvider = {
+                    applicationContext.getSystemService(android.app.ActivityManager::class.java)
+                        ?.getMemoryInfo(memory)
+                    memory.availMem
+                },
                 onProgress = { progress ->
                     val percent = progress.fraction?.let { (it * 100).toInt().coerceIn(0, 100) } ?: 0
                     if (percent == 0 || percent == 100 || percent % 25 == 0) {
