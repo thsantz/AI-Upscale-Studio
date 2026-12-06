@@ -47,7 +47,7 @@ object VideoEncoderInspector {
             .asSequence()
             .filter { it.isEncoder }
             .mapNotNull { info -> capabilityOrNull(info, MIME_H264) }
-            .sortedByDescending { it.codecName.contains("google", ignoreCase = true).not() }
+            .sortedWith(\n                compareByDescending<VideoEncoderCapability> { it.isHardwareAccelerated }\n                    .thenByDescending { it.isVendor }\n                    .thenBy { it.isSoftwareOnly }\n            )
             .toList()
     }
 
