@@ -141,17 +141,17 @@ object PortraitPreserveProcessor {
             if (resizedSource !== sourceCrop) sourceCrop.recycle()
 
             try {
-                val count = Math.multiplyExact(width, height)
-                val aiPixels = IntArray(count)
-                val sourcePixels = IntArray(count)
-                aiUpscaled.getPixels(aiPixels, 0, width, left, top, width, height)
-                resizedSource.getPixels(sourcePixels, 0, width, 0, 0, width, height)
-
+                // Process one scanline at a time. This keeps temporary pixel arrays
+                // proportional to face width rather than face-area (important on large photos).
+                val aiRow = IntArray(width)
+                val sourceRow = IntArray(width)
                 val centerX = region.centerX * scaleX - left
                 val centerY = region.centerY * scaleY - top
                 val radiusX = max(1f, region.radiusX * scaleX)
                 val radiusY = max(1f, region.radiusY * scaleY)
                 for (y in 0 until height) {
+                    resizedSource.getPixels(sourceRow, 0, width, 0, y, width, 1)
+                    aiUpscaled.getPixels(aiRow, 0, width, left, top + y, width, 1)
                     val normalizedY = (y - centerY) / radiusY
                     for (x in 0 until width) {
                         val normalizedX = (x - centerX) / radiusX
@@ -162,13 +162,10 @@ object PortraitPreserveProcessor {
                         val smoothFeather = feather * feather * (3f - 2f * feather)
                         val amount = blendStrength * smoothFeather
                         if (amount <= 0f) continue
-                        val pixelIndex = y * width + x
-                        aiPixels[pixelIndex] = blend(
-                            aiPixels[pixelIndex], sourcePixels[pixelIndex], amount
-                        )
+                        aiRow[x] = blend(aiRow[x], sourceRow[x], amount)
                     }
+                    aiUpscaled.setPixels(aiRow, 0, width, left, top + y, width, 1)
                 }
-                aiUpscaled.setPixels(aiPixels, 0, width, left, top, width, height)
                 applied++
             } finally {
                 resizedSource.recycle()
