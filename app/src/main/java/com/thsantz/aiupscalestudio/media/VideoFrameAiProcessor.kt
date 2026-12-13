@@ -54,14 +54,24 @@ class VideoFrameAiProcessor(
         }
 
         val source = object : TileImageSource<Bitmap> {
-            override suspend fun read(rect: ImageRect): Bitmap =
-                Bitmap.createBitmap(
+            override suspend fun read(rect: ImageRect): Bitmap {
+                val cropped = Bitmap.createBitmap(
                     sourceFrame,
                     rect.left,
                     rect.top,
                     rect.width,
                     rect.height
                 )
+                // Android may return the original object for a full-frame crop.
+                // The tiled pipeline owns and recycles every tile, so never expose
+                // the caller-owned source bitmap to that release callback.
+                return if (cropped === sourceFrame) {
+                    cropped.copy(Bitmap.Config.ARGB_8888, false)
+                        ?: throw IOException("Não foi possível copiar o quadro de origem.")
+                } else {
+                    cropped
+                }
+            }
         }
 
         val scaleAdapter = object : TileInference<Bitmap> {
