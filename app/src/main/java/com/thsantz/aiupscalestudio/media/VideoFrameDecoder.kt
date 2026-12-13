@@ -2,6 +2,7 @@ package com.thsantz.aiupscalestudio.media
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.ImageFormat
 import android.media.Image
 import android.media.MediaCodec
 import android.media.MediaExtractor
@@ -35,6 +36,7 @@ object VideoFrameDecoder {
 
     private const val TIMEOUT_US = 10_000L
     private const val DEFAULT_MAX_FRAMES = 120
+    private const val MAX_DECODED_FRAME_PIXELS = 8_294_400L // 4K UHD
 
     suspend fun decode(
         context: Context,
@@ -120,18 +122,20 @@ object VideoFrameDecoder {
                                         inputFormat.intOrNull(MediaFormat.KEY_COLOR_STANDARD),
                                         inputFormat.intOrNull(MediaFormat.KEY_COLOR_RANGE)
                                     )
-                                    onFrame(
-                                        DecodedVideoFrame(
-                                            bitmap = bitmap,
-                                            presentationTimeUs = info.presentationTimeUs,
-                                            rotationDegrees = inspection.rotationDegrees
+                                    var ownershipTransferred = false
+                                    try {
+                                        onFrame(
+                                            DecodedVideoFrame(
+                                                bitmap = bitmap,
+                                                presentationTimeUs = info.presentationTimeUs,
+                                                rotationDegrees = inspection.rotationDegrees
+                                            )
                                         )
-                                    )
-                                    decodedFrames++
-                                } catch (error: Throwable) {
-                                    // If the callback did not take ownership, avoid leaking
-                                    // a frame bitmap on callback/conversion failure.
-                                    throw error
+                                        ownershipTransferred = true
+                                        decodedFrames++
+                                    } finally {
+                                        if (!ownershipTransferred && !bitmap.isRecycled) bitmap.recycle()
+                                    }
                                 } finally {
                                     image.close()
                                 }
@@ -154,7 +158,7 @@ object VideoFrameDecoder {
     }
 
     private fun Image.toArgbBitmap(colorStandard: Int?, colorRange: Int?): Bitmap {
-        require(format == ImageFormatYUV420) {
+        require(format == ImageFormat.YUV_420_888) {
             "Formato de imagem decodificada não suportado: $format."
         }
         require(planes.size >= 3) { "A imagem YUV não contém três planos." }
@@ -163,6 +167,9 @@ object VideoFrameDecoder {
         val width = crop.width()
         val height = crop.height()
         require(width > 0 && height > 0) { "O quadro decodificado está vazio." }
+        require(width.toLong() * height.toLong() <= MAX_DECODED_FRAME_PIXELS) {
+            "Quadro acima do limite seguro de 4K para esta etapa do processamento."
+        }
 
         val yPlane = planes[0]
         val uPlane = planes[1]
@@ -220,5 +227,4 @@ object VideoFrameDecoder {
     private fun MediaFormat.intOrNull(key: String): Int? =
         if (containsKey(key)) runCatching { getInteger(key) }.getOrNull() else null
 
-    private const val ImageFormatYUV420 = 35 // android.graphics.ImageFormat.YUV_420_888
 }
