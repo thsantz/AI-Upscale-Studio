@@ -75,6 +75,8 @@ object VideoFrameDecoder {
 
             var inputEos = false
             var outputEos = false
+            var outputColorStandard = inputFormat.intOrNull(MediaFormat.KEY_COLOR_STANDARD)
+            var outputColorRange = inputFormat.intOrNull(MediaFormat.KEY_COLOR_RANGE)
 
             while (!outputEos && decodedFrames < maxFrames) {
                 currentCoroutineContext().ensureActive()
@@ -106,8 +108,13 @@ object VideoFrameDecoder {
                 when (val outputIndex = codec.dequeueOutputBuffer(info, TIMEOUT_US)) {
                     MediaCodec.INFO_TRY_AGAIN_LATER -> Unit
                     MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> {
-                        // The actual color metadata may become available only after
-                        // the decoder announces its output format.
+                        // Prefer the decoder's negotiated output metadata over the
+                        // container's input hints when the codec exposes it.
+                        val outputFormat = codec.outputFormat
+                        outputColorStandard = outputFormat.intOrNull(MediaFormat.KEY_COLOR_STANDARD)
+                            ?: outputColorStandard
+                        outputColorRange = outputFormat.intOrNull(MediaFormat.KEY_COLOR_RANGE)
+                            ?: outputColorRange
                     }
                     MediaCodec.INFO_OUTPUT_BUFFERS_CHANGED -> Unit
                     else -> if (outputIndex >= 0) {
@@ -119,8 +126,8 @@ object VideoFrameDecoder {
                                     )
                                 try {
                                     val bitmap = image.toArgbBitmap(
-                                        inputFormat.intOrNull(MediaFormat.KEY_COLOR_STANDARD),
-                                        inputFormat.intOrNull(MediaFormat.KEY_COLOR_RANGE)
+                                        outputColorStandard,
+                                        outputColorRange
                                     )
                                     var ownershipTransferred = false
                                     try {
