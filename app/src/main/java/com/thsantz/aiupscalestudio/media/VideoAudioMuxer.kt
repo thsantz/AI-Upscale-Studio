@@ -105,7 +105,10 @@ class VideoAudioMuxer(
     /** Flushes the rest of audio after the encoder has emitted EOS. */
     fun finish() {
         check(started && !finished) { "O muxer não pode ser finalizado neste estado." }
-        while (audioInfo != null) writeCurrentAudioPacket()
+        // Keep audio aligned with the video actually exported (also for bounded test exports).
+        while (audioInfo?.presentationTimeUs?.let { it <= lastVideoPtsUs } == true) {
+            writeCurrentAudioPacket()
+        }
         muxer.stop()
         finished = true
     }
