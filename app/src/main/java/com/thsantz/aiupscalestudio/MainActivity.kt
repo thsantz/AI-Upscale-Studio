@@ -67,6 +67,7 @@ import com.thsantz.aiupscalestudio.media.ImageInspection
 import com.thsantz.aiupscalestudio.media.ImageInspector
 import com.thsantz.aiupscalestudio.media.ImageDecoder
 import com.thsantz.aiupscalestudio.media.VideoInspection
+import com.thsantz.aiupscalestudio.media.VideoFrameDecoder
 import com.thsantz.aiupscalestudio.media.VideoInspector
 import com.thsantz.aiupscalestudio.media.VideoDecoderInspector
 import com.thsantz.aiupscalestudio.media.VideoDecoderCapability
@@ -120,6 +121,9 @@ private fun StudioHome() {
     var videoDecoders by remember { mutableStateOf<List<VideoDecoderCapability>>(emptyList()) }
     var h264Encoders by remember { mutableStateOf<List<VideoEncoderCapability>>(emptyList()) }
     var codecInspectionStatus by remember { mutableStateOf("Aguardando análise do vídeo.") }
+    var videoDecodeTestRunning by remember { mutableStateOf(false) }
+    var videoDecodeStatus by remember { mutableStateOf("Teste de decodificação ainda não executado.") }
+    var videoFramePreview by remember { mutableStateOf<Bitmap?>(null) }
     var inspectionError by remember { mutableStateOf<String?>(null) }
     var previewBitmap by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
     var processedPreviewBitmap by remember { mutableStateOf<Bitmap?>(null) }
@@ -139,6 +143,11 @@ private fun StudioHome() {
         }
     }
 
+    DisposableEffect(videoFramePreview) {
+        val bitmap = videoFramePreview
+        onDispose { bitmap?.let { if (!it.isRecycled) it.recycle() } }
+    }
+
     DisposableEffect(processedPreviewBitmap) {
         val bitmap = processedPreviewBitmap
         onDispose {
@@ -154,6 +163,8 @@ private fun StudioHome() {
         codecInspectionStatus = "Aguardando análise do vídeo."
         inspectionError = null
         previewBitmap = null
+        videoFramePreview = null
+        videoDecodeStatus = "Teste de decodificação ainda não executado."
         val uri = selectedMedia
         if (uri != null && selectedMediaType == "Vídeo") {
             try {
@@ -356,7 +367,64 @@ private fun StudioHome() {
                                 "${it.codecName} • ${if (it.isHardwareAccelerated) "hardware" else if (it.isSoftwareOnly) "software" else "aceleração não classificada"}"
                             } ?: if (h264Encoders.isEmpty()) "não encontrado" else "nenhum listado confirmou dimensões/FPS"))
                             Text("A compatibilidade é uma pré-verificação; o Android ainda precisa aceitar a configuração real do codec.", style = MaterialTheme.typography.bodySmall)
-                            Text("Planejamento concluído; decodificação, upscale e exportação ainda não estão disponíveis.", style = MaterialTheme.typography.bodySmall)
+                            Button(
+                                enabled = !videoDecodeTestRunning && info.isValid,
+                                onClick = {
+                                    val sourceUri = selectedMedia
+                                    val sourceInfo = videoInspection
+                                    if (sourceUri != null && sourceInfo != null) {
+                                        coroutineScope.launch {
+                                            videoDecodeTestRunning = true
+                                            videoDecodeStatus = "Decodificando até 3 quadros…"
+                                            videoFramePreview = null
+                                            var retainedBitmap: Bitmap? = null
+                                            var firstPtsUs: Long? = null
+                                            try {
+                                                val count = withContext(Dispatchers.IO) {
+                                                    VideoFrameDecoder.decode(
+                                                        context = context,
+                                                        uri = sourceUri,
+                                                        inspection = sourceInfo,
+                                                        maxFrames = 3
+                                                    ) { frame ->
+                                                        if (retainedBitmap == null) {
+                                                            retainedBitmap = frame.bitmap
+                                                            firstPtsUs = frame.presentationTimeUs
+                                                        } else {
+                                                            frame.bitmap.recycle()
+                                                        }
+                                                    }
+                                                }
+                                                videoFramePreview = retainedBitmap
+                                                retainedBitmap = null
+                                                videoDecodeStatus = "Decodificação real aprovada: $count quadro(s) • primeiro PTS $firstPtsUs µs • rotação ${sourceInfo.rotationDegrees}°."
+                                                AppOperationLog.record(context, "Teste de decodificação de vídeo concluído", "frames=$count firstPtsUs=$firstPtsUs mime=${sourceInfo.mimeType} rotation=${sourceInfo.rotationDegrees}")
+                                            } catch (cancelled: CancellationException) {
+                                                throw cancelled
+                                            } catch (error: Exception) {
+                                                videoDecodeStatus = "Falha na decodificação: " + (error.message ?: "erro desconhecido")
+                                                AppOperationLog.record(context, "Falha no teste de decodificação de vídeo", error = error)
+                                            } finally {
+                                                retainedBitmap?.let { if (!it.isRecycled) it.recycle() }
+                                                videoDecodeTestRunning = false
+                                            }
+                                        }
+                                    }
+                                }
+                            ) {
+                                Text(if (videoDecodeTestRunning) "Testando decodificação…" else "Testar decodificação (3 quadros)")
+                            }
+                            if (videoDecodeTestRunning) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                            Text(videoDecodeStatus, style = MaterialTheme.typography.bodySmall)
+                            videoFramePreview?.takeIf { !it.isRecycled }?.let { frame ->
+                                Image(
+                                    bitmap = frame.asImageBitmap(),
+                                    contentDescription = "Primeiro quadro decodificado do vídeo",
+                                    modifier = Modifier.fillMaxWidth().heightIn(max = 280.dp),
+                                    contentScale = ContentScale.Fit
+                                )
+                            }
+                            Text("Este teste valida a decodificação no aparelho. O upscale por IA, a codificação e a exportação do vídeo ainda estão em desenvolvimento.", style = MaterialTheme.typography.bodySmall)
                         } else if (inspectionError != null) {
                             Text("Não foi possível analisar: $inspectionError", style = MaterialTheme.typography.bodySmall)
                         } else {
