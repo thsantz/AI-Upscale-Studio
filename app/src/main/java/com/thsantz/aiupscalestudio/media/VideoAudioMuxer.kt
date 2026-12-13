@@ -154,9 +154,10 @@ class VideoAudioMuxer(
             return
         }
         val pts = extractor.sampleTime
-        val flags = extractor.sampleFlags
+        // MediaExtractor and MediaCodec flag bit assignments are not equivalent.
+        // Audio packets are passed through unchanged; do not reinterpret container flags.
         audioInfo = MediaCodec.BufferInfo().apply {
-            set(0, bytesRead, pts, flags)
+            set(0, bytesRead, pts, 0)
         }
         extractor.advance()
     }
