@@ -20,6 +20,7 @@ data class VideoFrameArtifact(
 ) {
     fun delete() {
         rgbaFile.delete()
+        rgbaFile.parentFile?.delete() // succeeds only when the per-frame folder is empty
     }
 }
 
