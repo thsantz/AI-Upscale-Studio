@@ -43,7 +43,7 @@ object VideoFrameDecoder {
         uri: Uri,
         inspection: VideoInspection,
         maxFrames: Int = DEFAULT_MAX_FRAMES,
-        onFrame: (DecodedVideoFrame) -> Unit
+        onFrame: suspend (DecodedVideoFrame) -> Unit
     ): Int {
         require(inspection.isValid) { "Os metadados do vídeo são inválidos." }
         require(maxFrames > 0) { "O limite de quadros precisa ser maior que zero." }
