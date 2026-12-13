@@ -8,8 +8,17 @@ class AdaptiveTilePolicyTest {
         assertEquals(64, AdaptiveTilePolicy.choose(1L * GIB, 128))
     }
 
-    @Test fun moderateFreeMemoryUsesConservativeTile() {
-        assertEquals(96, AdaptiveTilePolicy.choose(2L * GIB, 128))
+    @Test fun galaxyS23MemoryHeadroomUsesFullModelTile() {
+        // Galaxy S23 report: 1,853,448,192 bytes available after loading the model.
+        assertEquals(128, AdaptiveTilePolicy.choose(1_853_448_192L, 128))
+    }
+
+    @Test fun borderlineMemoryUsesNinetySixPixelTile() {
+        assertEquals(96, AdaptiveTilePolicy.choose(1_700L * MIB, 128))
+    }
+
+    @Test fun moderateFreeMemoryUsesFullModelTileWhenThermalsAreNormal() {
+        assertEquals(128, AdaptiveTilePolicy.choose(2L * GIB, 128))
     }
 
     @Test fun highFreeMemoryUsesModelRecommendedTile() {
@@ -37,5 +46,8 @@ class AdaptiveTilePolicyTest {
         AdaptiveTilePolicy.choose(2L * GIB, 128, minimumTileEdge = 32)
     }
 
-    companion object { private const val GIB = 1024L * 1024L * 1024L }
+    companion object {
+        private const val MIB = 1024L * 1024L
+        private const val GIB = 1024L * MIB
+    }
 }

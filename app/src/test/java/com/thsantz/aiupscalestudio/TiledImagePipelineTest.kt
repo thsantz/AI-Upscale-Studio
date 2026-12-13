@@ -386,4 +386,36 @@ class TiledImagePipelineTest {
         assertEquals(100, progress?.percent)
     }
 
+    @Test
+    fun supportsIntermediateVideoScalesThreeAndFive() = runBlocking {
+        for (scale in listOf(3, 5)) {
+            var outputSize = 0 to 0
+            TiledImagePipeline.process(
+                imageWidth = 80,
+                imageHeight = 60,
+                scale = scale,
+                tileEdge = 64,
+                overlap = 8,
+                source = object : TileImageSource<Int> {
+                    override suspend fun read(rect: ImageRect) = rect.width * rect.height
+                },
+                inference = object : TileInference<Int> {
+                    override suspend fun upscale(tile: Int, scale: Int) = tile * scale
+                },
+                cropper = object : TileCropper<Int> {
+                    override fun crop(tile: Int, left: Int, top: Int, right: Int, bottom: Int) = tile
+                },
+                sink = object : TileImageSink<Int> {
+                    override suspend fun begin(width: Int, height: Int) {
+                        outputSize = width to height
+                    }
+                    override suspend fun writeCore(tile: Int, outputLeft: Int, outputTop: Int) = Unit
+                    override suspend fun finish() = Unit
+                    override suspend fun abort() = Unit
+                }
+            )
+            assertEquals(80 * scale to 60 * scale, outputSize)
+        }
+    }
+
 }

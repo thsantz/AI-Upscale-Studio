@@ -6,6 +6,7 @@ import android.app.NotificationManager
 import android.content.Context
 import android.net.Uri
 import android.os.Build
+import android.content.pm.ServiceInfo
 import androidx.work.CoroutineWorker
 import androidx.work.ForegroundInfo
 import androidx.work.WorkerParameters
@@ -14,6 +15,7 @@ import com.thsantz.aiupscalestudio.ai.OnnxBitmapTileInference
 import com.thsantz.aiupscalestudio.ai.PhotoModelCatalog
 import com.thsantz.aiupscalestudio.ai.PhotoModelInstaller
 import com.thsantz.aiupscalestudio.device.AdaptiveTilePolicy
+import com.thsantz.aiupscalestudio.device.DeviceAccelerationPolicy
 import com.thsantz.aiupscalestudio.device.ThermalStatusInspector
 import com.thsantz.aiupscalestudio.device.ThermalLevel
 import com.thsantz.aiupscalestudio.media.PhotoProcessingArtifact
@@ -54,13 +56,18 @@ class PhotoUpscaleWorker(
                 return Result.failure(workDataOf(KEY_ERROR to "Destino de saída ausente."))
             }
         val scale = inputData.getInt(KEY_SCALE, DEFAULT_SCALE)
-        if (scale !in setOf(2, 4, 8)) {
+        val modelId = inputData.getString(KEY_MODEL_ID) ?: PhotoModelCatalog.realEsrganX4Plus.descriptor.id
+        val asset = runCatching { PhotoModelCatalog.findById(modelId) }.getOrElse { error ->
+            AppOperationLog.record(applicationContext, "Falha de validação do modelo", error = error)
+            return Result.failure(workDataOf(KEY_ERROR to (error.message ?: "Modelo fotográfico inválido.")))
+        }
+        if (scale !in 2..5) {
             AppOperationLog.record(applicationContext, "Falha de validação do trabalho", "Escala inválida: $scale; workId=$id")
             return Result.failure(workDataOf(KEY_ERROR to "Escala inválida."))
         }
 
         var stage = "validação inicial"
-        AppOperationLog.record(applicationContext, "Trabalho de upscale iniciado", "workId=$id attempt=$runAttemptCount scale=$scale inputAuthority=${input.authority ?: "unknown"} outputAuthority=${output.authority ?: "unknown"}")
+        AppOperationLog.record(applicationContext, "Trabalho de upscale iniciado", "workId=$id attempt=$runAttemptCount model=${asset.descriptor.id} scale=$scale inputAuthority=${input.authority ?: "unknown"} outputAuthority=${output.authority ?: "unknown"}")
         createNotificationChannel()
         setForeground(createForegroundInfo(0, "Preparando processamento…"))
         setProgress(workDataOf(KEY_PERCENT to 0, KEY_STATUS to "Preparando"))
@@ -83,13 +90,11 @@ class PhotoUpscaleWorker(
             val resumeConfig = PhotoTileResumeConfig(
                 directory = resumeDirectory,
                 sourceFingerprint = sourceHash,
-                modelSha256 = assetSha256()
+                modelSha256 = asset.remote.expectedSha256
             )
             stage = "verificação do modelo e escala"
-            val asset = PhotoModelCatalog.realEsrganX4Plus
-            require(scale == 4) {
-                "O modelo fotográfico instalado atualmente suporta apenas saída 4x."
-            }
+            // Catalogued models generate native 4x tiles; the adapter resamples
+            // each tile to the requested 2x–5x output size before it enters the canvas.
             val memory = android.app.ActivityManager.MemoryInfo()
             applicationContext.getSystemService(android.app.ActivityManager::class.java)
                 ?.getMemoryInfo(memory)
@@ -103,6 +108,7 @@ class PhotoUpscaleWorker(
             session = PhotoModelInstaller.installAndOpen(
                 asset = asset,
                 privateModelsDirectory = modelDirectory,
+                acceleration = DeviceAccelerationPolicy.currentPhotoPreference(),
                 availableMemoryBytes = memory.availMem,
                 availableMemoryBytesProvider = {
                     applicationContext.getSystemService(android.app.ActivityManager::class.java)
@@ -350,13 +356,26 @@ class PhotoUpscaleWorker(
                 AppOperationLog.record(applicationContext, "Checkpoint preservado", "workId=$id reason=$reason directory=${resumeDirectory.name}")
             }
             if (!exportCompleted && !shouldRetryExport) {
-                runCatching { applicationContext.contentResolver.delete(output, null, null) }
-                    .onSuccess { deleted ->
-                        AppOperationLog.record(applicationContext, "Limpeza do destino após falha/cancelamento", "deletedRows=$deleted")
-                    }
-                    .onFailure { error ->
-                        AppOperationLog.record(applicationContext, "Falha ao limpar destino parcial", "workId=$id outputAuthority=${output.authority ?: "unknown"}", error)
-                    }
+                // ACTION_CREATE_DOCUMENT providers are not required to support delete().
+                // Opening with mode "w" truncates a partially written document where supported.
+                runCatching {
+                    applicationContext.contentResolver.openOutputStream(output, "w")
+                        ?.use { it.flush() }
+                        ?: throw IOException("O provedor não permitiu limpar o conteúdo parcial.")
+                }.onSuccess {
+                    AppOperationLog.record(
+                        applicationContext,
+                        "Conteúdo parcial do destino limpo",
+                        "workId=$id outputAuthority=${output.authority ?: "unknown"}; documento mantido vazio porque delete() pode não ser suportado"
+                    )
+                }.onFailure { error ->
+                    AppOperationLog.record(
+                        applicationContext,
+                        "Não foi possível limpar o destino parcial",
+                        "workId=$id outputAuthority=${output.authority ?: "unknown"}",
+                        error
+                    )
+                }
             }
             AppOperationLog.record(applicationContext, "Finalização do worker", "workId=$id stage=$stage exportCompleted=$exportCompleted")
         }
@@ -382,8 +401,6 @@ class PhotoUpscaleWorker(
         }
         digest.digest().joinToString("") { "%02x".format(it) }
     }
-
-    private fun assetSha256(): String = PhotoModelCatalog.realEsrganX4Plus.remote.expectedSha256
 
     private fun formatEta(totalSeconds: Int): String {
         val minutes = totalSeconds / 60
@@ -415,13 +432,22 @@ class PhotoUpscaleWorker(
             .setOngoing(percent < 100)
             .setProgress(100, percent, false)
             .build()
-        return ForegroundInfo(NOTIFICATION_ID, notification)
+        return when {
+            Build.VERSION.SDK_INT >= 35 -> ForegroundInfo(
+                NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROCESSING
+            )
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q -> ForegroundInfo(
+                NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
+            )
+            else -> ForegroundInfo(NOTIFICATION_ID, notification)
+        }
     }
 
     companion object {
         const val KEY_INPUT_URI = "photo_input_uri"
         const val KEY_OUTPUT_URI = "photo_output_uri"
         const val KEY_SCALE = "photo_scale"
+        const val KEY_MODEL_ID = "photo_model_id"
         const val KEY_PERCENT = "progress_percent"
         const val KEY_STATUS = "progress_status"
         const val KEY_COMPLETED_TILES = "completed_tiles"

@@ -16,6 +16,17 @@ android {
         versionName = "0.1.0"
     }
 
+    // Keep a universal APK for compatibility and also generate a smaller
+    // arm64-v8a APK for modern phones such as the Galaxy S23.
+    splits {
+        abi {
+            isEnable = true
+            reset()
+            include("arm64-v8a")
+            isUniversalApk = true
+        }
+    }
+
     buildFeatures { compose = true }
 
     compileOptions {

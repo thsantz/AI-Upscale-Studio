@@ -30,6 +30,34 @@ class PhotoModelCatalogTest {
     }
 
     @Test
+    fun compactGeneralPhotoModelHasPinnedCompatibleTensorContract() {
+        val asset = PhotoModelCatalog.realEsrGeneralX4V3
+        assertEquals("realesr-general-x4v3-onnx-fp32", asset.descriptor.id)
+        assertEquals("Real-ESRGAN General x4v3", asset.descriptor.displayName)
+        assertEquals(setOf(MediaKind.PHOTO), asset.descriptor.mediaKinds)
+        assertEquals(setOf(4), asset.descriptor.scaleFactors)
+        assertEquals("input", asset.tensorSpec.inputName)
+        assertEquals("output", asset.tensorSpec.outputName)
+        assertEquals(4, asset.tensorSpec.scaleFactor)
+        assertEquals(ModelChannelOrder.RGB, asset.tensorSpec.channelOrder)
+        assertEquals(1f / 255f, asset.tensorSpec.inputScale)
+        assertEquals(255f, asset.tensorSpec.outputScale)
+        assertTrue(asset.remote.downloadUrl.contains("/resolve/fbf48e9a04822e36716d5217ba1dbc823698bd5c/"))
+        assertEquals("09b757accd747d7e423c1d352b3e8f23e77cc5742d04bae958d4eb8082b76fa4", asset.remote.expectedSha256)
+        assertEquals(4_871_181L, asset.descriptor.downloadSizeBytes)
+        assertEquals(asset, PhotoModelCatalog.findById(asset.descriptor.id))
+        assertTrue(asset.remote.maximumDownloadBytes >= asset.descriptor.downloadSizeBytes)
+    }
+
+    @Test
+    fun defaultPhotoModelPrefersCompactBalancedCandidate() {
+        assertEquals(
+            PhotoModelCatalog.realEsrGeneralX4V3.descriptor.id,
+            PhotoModelCatalog.defaultPhotoModel.descriptor.id
+        )
+    }
+
+    @Test
     fun remoteModelRejectsNonHttpsDownloads() {
         try {
             RemoteOnnxModel(

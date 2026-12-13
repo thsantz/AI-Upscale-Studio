@@ -61,15 +61,25 @@ class AndroidBitmapRegionSource private constructor(
 
     companion object {
         fun open(contentResolver: ContentResolver, uri: Uri): AndroidBitmapRegionSource {
-            val orientation = contentResolver.openInputStream(uri)?.use { input ->
+            val rawOrientation = contentResolver.openInputStream(uri)?.use { input ->
                 ExifInterface(input).getAttributeInt(
                     ExifInterface.TAG_ORIENTATION,
                     ExifInterface.ORIENTATION_NORMAL
                 )
             } ?: throw IOException("Não foi possível abrir a imagem.")
 
-            require(orientation in ExifInterface.ORIENTATION_NORMAL..ExifInterface.ORIENTATION_ROTATE_270) {
-                "A imagem contém uma orientação EXIF inválida ou não suportada."
+            // Broken, vendor-specific or out-of-range EXIF values must not prevent
+            // processing. Treat unknown orientation as the unrotated pixel layout.
+            val orientation = when (rawOrientation) {
+                ExifInterface.ORIENTATION_NORMAL,
+                ExifInterface.ORIENTATION_FLIP_HORIZONTAL,
+                ExifInterface.ORIENTATION_ROTATE_180,
+                ExifInterface.ORIENTATION_FLIP_VERTICAL,
+                ExifInterface.ORIENTATION_TRANSPOSE,
+                ExifInterface.ORIENTATION_ROTATE_90,
+                ExifInterface.ORIENTATION_TRANSVERSE,
+                ExifInterface.ORIENTATION_ROTATE_270 -> rawOrientation
+                else -> ExifInterface.ORIENTATION_NORMAL
             }
 
             val decoder = contentResolver.openInputStream(uri)?.use { input ->

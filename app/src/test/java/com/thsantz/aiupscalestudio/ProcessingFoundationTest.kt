@@ -15,7 +15,7 @@ class ProcessingFoundationTest {
     fun adaptiveTilePolicyUsesSmallerTilesUnderMemoryPressure() {
         val gib = 1024L * 1024L * 1024L
         assertEquals(64, com.thsantz.aiupscalestudio.device.AdaptiveTilePolicy.choose(gib, 128))
-        assertEquals(96, com.thsantz.aiupscalestudio.device.AdaptiveTilePolicy.choose(2L * gib, 128))
+        assertEquals(128, com.thsantz.aiupscalestudio.device.AdaptiveTilePolicy.choose(2L * gib, 128))
         assertEquals(128, com.thsantz.aiupscalestudio.device.AdaptiveTilePolicy.choose(3L * gib, 128))
     }
 

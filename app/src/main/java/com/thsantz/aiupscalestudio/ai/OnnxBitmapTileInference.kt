@@ -57,9 +57,7 @@ class OnnxBitmapTileInference(
         val coroutineContext = currentCoroutineContext()
         coroutineContext.ensureActive()
         require(!tile.isRecycled) { "O tile de entrada já foi liberado." }
-        require(scale == spec.scaleFactor) {
-            "Este modelo suporta ${spec.scaleFactor}x, mas foi solicitado ${scale}x."
-        }
+        require(scale in 2..5) { "A escala solicitada deve estar entre 2x e 5x." }
 
         synchronized(inferenceLock) {
             val inputWidth = tile.width
@@ -159,7 +157,17 @@ class OnnxBitmapTileInference(
                             }
                             outputBitmap.setPixels(rowPixels, 0, expectedWidth, 0, y, expectedWidth, 1)
                         }
-                        outputBitmap
+                        if (scale == spec.scaleFactor) {
+                            outputBitmap
+                        } else {
+                            val targetWidth = Math.multiplyExact(inputWidth, scale)
+                            val targetHeight = Math.multiplyExact(inputHeight, scale)
+                            try {
+                                Bitmap.createScaledBitmap(outputBitmap, targetWidth, targetHeight, true)
+                            } finally {
+                                outputBitmap.recycle()
+                            }
+                        }
                     } catch (failure: Throwable) {
                         outputBitmap.recycle()
                         throw failure
