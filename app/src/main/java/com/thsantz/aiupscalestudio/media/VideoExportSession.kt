@@ -106,8 +106,8 @@ class VideoExportSession(
                 outputFile = outputFile,
                 processedFrames = processedFrames,
                 frameRate = fps,
-                outputWidth = Math.multiplyExact(inspection.width, requestedScale),
-                outputHeight = Math.multiplyExact(inspection.height, requestedScale),
+                outputWidth = plan.outputWidth,
+                outputHeight = plan.outputHeight,
                 audioPreserved = muxer.hasAudio
             )
         } catch (failure: Throwable) {
