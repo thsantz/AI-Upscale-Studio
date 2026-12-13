@@ -80,7 +80,7 @@ object TiledImagePipeline {
         completedTileIndices: Set<Int> = emptySet(),
         onTileCommitted: suspend (tileIndex: Int, checksum: Long?) -> Unit = { _, _ -> }
     ) {
-        require(scale in setOf(2, 4, 8)) { "Escala deve ser 2x, 4x ou 8x." }
+        require(scale in setOf(2, 3, 4, 5, 8)) { "Escala deve ser 2x, 3x, 4x, 5x ou 8x." }
         val tiles = ImageTilePlanner.plan(imageWidth, imageHeight, tileEdge, overlap)
         require(completedTileIndices.all { it in tiles.indices }) { "Checkpoint contém índice de tile inválido." }
         var sinkMayNeedAbort = false
