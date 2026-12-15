@@ -18,7 +18,9 @@ data class DeviceProfile(
     val isLowRamDevice: Boolean,
     val availableStorageBytes: Long,
     val totalStorageBytes: Long,
-    val hasVulkanFeature: Boolean
+    val hasVulkanFeature: Boolean,
+    val socManufacturer: String = "",
+    val socModel: String = ""
 ) {
     val ramGiB: Double get() = totalRamBytes / GIB
     val availableRamGiB: Double get() = availableRamBytes / GIB
@@ -50,7 +52,9 @@ object DeviceProfileInspector {
             isLowRamDevice = activityManager.isLowRamDevice,
             availableStorageBytes = storage.availableBytes,
             totalStorageBytes = storage.totalBytes,
-            hasVulkanFeature = hasVulkan
+            hasVulkanFeature = hasVulkan,
+            socManufacturer = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) Build.SOC_MANUFACTURER.orEmpty() else "",
+            socModel = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) Build.SOC_MODEL.orEmpty() else ""
         )
     }
 }
