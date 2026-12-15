@@ -32,7 +32,9 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Slider
@@ -40,6 +42,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.Color as UiColor
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
@@ -75,8 +78,23 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
-            MaterialTheme {
-                Surface(modifier = Modifier.fillMaxSize()) {
+            MaterialTheme(
+                colorScheme = darkColorScheme(
+                    primary = UiColor(0xFF9B8CFF),
+                    onPrimary = UiColor(0xFF17132B),
+                    secondary = UiColor(0xFF65E6D2),
+                    onSecondary = UiColor(0xFF06231F),
+                    tertiary = UiColor(0xFFFFC27A),
+                    background = UiColor(0xFF0B1020),
+                    surface = UiColor(0xFF151D31),
+                    surfaceVariant = UiColor(0xFF202B43),
+                    onBackground = UiColor(0xFFF3F4FA),
+                    onSurface = UiColor(0xFFF3F4FA),
+                    onSurfaceVariant = UiColor(0xFFBBC5DA),
+                    outline = UiColor(0xFF3B4965)
+                )
+            ) {
+                Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                     StudioHome()
                 }
             }
@@ -267,10 +285,39 @@ private fun StudioHome() {
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        Text("AI Upscale Studio", style = MaterialTheme.typography.headlineMedium)
-        Text("Restaure e amplie fotos e vídeos com ferramentas de IA.", style = MaterialTheme.typography.bodyLarge)
+        Card(
+            shape = MaterialTheme.shapes.large,
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+            elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(24.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text(
+                    "STUDIO DE IMAGEM • INTELIGÊNCIA ARTIFICIAL LOCAL",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.secondary
+                )
+                Text(
+                    "AI Upscale Studio",
+                    style = MaterialTheme.typography.headlineLarge,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    "Restaure, amplie e compare suas imagens com processamento direto no aparelho.",
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("✦ SUPER-RESOLUÇÃO 4×", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary)
+                    Text("•", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("OFFLINE", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.tertiary)
+                }
+            }
+        }
 
-        Card {
+        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("Começar", style = MaterialTheme.typography.titleLarge)
                 Button(enabled = !photoProcessing && !modelDownloading && !modelValidating, onClick = { photoPicker.launch(arrayOf("image/*")) }) { Text("Selecionar foto") }
@@ -310,7 +357,7 @@ private fun StudioHome() {
             }
         }
 
-        Card {
+        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("AI Model Hub", style = MaterialTheme.typography.titleLarge)
                 Text(modelAsset.descriptor.displayName, style = MaterialTheme.typography.titleMedium)
@@ -473,7 +520,7 @@ private fun StudioHome() {
             }
         }
 
-        Card {
+        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("Photo AI • Super-resolução 4x", style = MaterialTheme.typography.titleLarge)
                 Text("Processamento local em blocos, sem enviar sua foto para servidores.")
@@ -559,7 +606,7 @@ private fun StudioHome() {
         StudioModuleCard("Face Lab", "Ferramentas de recuperação facial.")
         StudioModuleCard("AI Model Hub", "Gerencie modelos baixados e atualizações.")
 
-        Card {
+        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("Relatório completo da operação", style = MaterialTheme.typography.titleLarge)
                 Text("Copia o diagnóstico do aparelho, estado do modelo, histórico dos trabalhos, progresso e erros com stack trace. O relatório não inclui o conteúdo das fotos nem o caminho privado completo dos arquivos.")
@@ -632,7 +679,7 @@ private fun StudioHome() {
             }
         }
 
-        Card {
+        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text("Diagnóstico do aparelho", style = MaterialTheme.typography.titleLarge)
                 Text("${device.manufacturer} ${device.model}")
@@ -704,7 +751,7 @@ private fun BeforeAfterComparison(original: Bitmap, enhanced: Bitmap) {
 
 @Composable
 private fun StudioModuleCard(title: String, description: String) {
-    Card {
+    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(title, style = MaterialTheme.typography.titleMedium)
             Text(description, style = MaterialTheme.typography.bodyMedium)
