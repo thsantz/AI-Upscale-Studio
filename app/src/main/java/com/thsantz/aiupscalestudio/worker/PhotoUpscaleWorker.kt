@@ -130,7 +130,7 @@ class PhotoUpscaleWorker(
             AppOperationLog.record(
                 applicationContext,
                 "Modelo ONNX pronto",
-                "backend=${session?.requestedBackend} fallback=${session?.fallbackReason ?: "none"} threads=${session?.intraOpThreads} inputs=${session?.inputNames?.joinToString()} outputs=${session?.outputNames?.joinToString()} tensorInput=${asset.tensorSpec.inputName} tensorOutput=${asset.tensorSpec.outputName} scale=${asset.tensorSpec.scaleFactor}x"
+                "sessionProvider=${session?.requestedBackend} providerFallback=${session?.fallbackReason ?: "none"} acceleratorCoverage=not_exposed_by_onnxruntime threads=${session?.intraOpThreads} inputs=${session?.inputNames?.joinToString()} outputs=${session?.outputNames?.joinToString()} tensorInput=${asset.tensorSpec.inputName} tensorOutput=${asset.tensorSpec.outputName} scale=${asset.tensorSpec.scaleFactor}x"
             )
             stage = "processamento por blocos"
             val processingMemory = android.app.ActivityManager.MemoryInfo()
