@@ -249,7 +249,7 @@ private fun StudioHome() {
         if (destination != null && inputUri != null && selectedMediaType == "Foto") {
             try {
                 AppOperationLog.record(context, "Solicitando trabalho de upscale", "scale=4 inputAuthority=${inputUri.authority ?: "unknown"} outputAuthority=${destination.authority ?: "unknown"}")
-                activePhotoWorkId = com.thsantz.aiupscalestudio.worker.PhotoUpscaleWork.enqueue(context, inputUri, destination, 4)
+                activePhotoWorkId = com.thsantz.aiupscalestudio.worker.PhotoUpscaleWork.enqueue(context, inputUri, destination, 4, benchmarkAcceleration)
                 AppOperationLog.record(context, "Trabalho de upscale enfileirado", "workId=$activePhotoWorkId")
                 photoProcessing = true
                 photoProgress = null
@@ -358,8 +358,8 @@ private fun StudioHome() {
                 ) {
                     Text(if (modelInstalled) "Modelo instalado" else if (modelDownloading) "Baixando…" else "Baixar modelo 4x")
                 }
-                Text("Backend do teste de desempenho", style = MaterialTheme.typography.titleMedium)
-                Text("Automático usa XNNPACK; NNAPI tenta aceleração do sistema e pode recorrer à CPU. CPU força execução na CPU.", style = MaterialTheme.typography.bodySmall)
+                Text("Backend do teste e do processamento", style = MaterialTheme.typography.titleMedium)
+                Text("O backend selecionado aqui também será usado no upscale real. Automático usa XNNPACK; NNAPI tenta a aceleração disponível no Android e pode recorrer à CPU; CPU força execução na CPU.", style = MaterialTheme.typography.bodySmall)
                 androidx.compose.foundation.layout.Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(enabled = !modelValidating, onClick = { benchmarkAcceleration = AccelerationPreference.AUTOMATIC }) { Text(if (benchmarkAcceleration == AccelerationPreference.AUTOMATIC) "✓ Auto" else "Auto") }
                     Button(enabled = !modelValidating, onClick = { benchmarkAcceleration = AccelerationPreference.GPU_PREFERRED }) { Text(if (benchmarkAcceleration == AccelerationPreference.GPU_PREFERRED) "✓ NNAPI" else "NNAPI") }
@@ -497,7 +497,7 @@ private fun StudioHome() {
                         }
                     }
                 ) {
-                    Text("Ampliar foto 4x e salvar PNG")
+                    Text("Ampliar foto 4x • ${when (benchmarkAcceleration) { AccelerationPreference.AUTOMATIC -> "Auto"; AccelerationPreference.GPU_PREFERRED -> "NNAPI"; AccelerationPreference.CPU_ONLY -> "CPU" }}")
                 }
                 if (photoProcessing) {
                     Button(
