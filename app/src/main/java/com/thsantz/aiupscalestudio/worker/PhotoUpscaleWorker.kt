@@ -14,6 +14,7 @@ import com.thsantz.aiupscalestudio.ai.OnnxBitmapTileInference
 import com.thsantz.aiupscalestudio.ai.PhotoModelCatalog
 import com.thsantz.aiupscalestudio.ai.PhotoModelInstaller
 import com.thsantz.aiupscalestudio.device.AdaptiveTilePolicy
+import com.thsantz.aiupscalestudio.core.AccelerationPreference
 import com.thsantz.aiupscalestudio.device.ThermalStatusInspector
 import com.thsantz.aiupscalestudio.device.ThermalLevel
 import com.thsantz.aiupscalestudio.media.PhotoProcessingArtifact
@@ -54,13 +55,16 @@ class PhotoUpscaleWorker(
                 return Result.failure(workDataOf(KEY_ERROR to "Destino de saída ausente."))
             }
         val scale = inputData.getInt(KEY_SCALE, DEFAULT_SCALE)
+        val acceleration = inputData.getString(KEY_ACCELERATION)
+            ?.let { value -> runCatching { AccelerationPreference.valueOf(value) }.getOrNull() }
+            ?: AccelerationPreference.AUTOMATIC
         if (scale !in setOf(2, 4, 8)) {
             AppOperationLog.record(applicationContext, "Falha de validação do trabalho", "Escala inválida: $scale; workId=$id")
             return Result.failure(workDataOf(KEY_ERROR to "Escala inválida."))
         }
 
         var stage = "validação inicial"
-        AppOperationLog.record(applicationContext, "Trabalho de upscale iniciado", "workId=$id attempt=$runAttemptCount scale=$scale inputAuthority=${input.authority ?: "unknown"} outputAuthority=${output.authority ?: "unknown"}")
+        AppOperationLog.record(applicationContext, "Trabalho de upscale iniciado", "workId=$id attempt=$runAttemptCount scale=$scale acceleration=$acceleration inputAuthority=${input.authority ?: "unknown"} outputAuthority=${output.authority ?: "unknown"}")
         createNotificationChannel()
         setForeground(createForegroundInfo(0, "Preparando processamento…"))
         setProgress(workDataOf(KEY_PERCENT to 0, KEY_STATUS to "Preparando"))
@@ -103,6 +107,7 @@ class PhotoUpscaleWorker(
             session = PhotoModelInstaller.installAndOpen(
                 asset = asset,
                 privateModelsDirectory = modelDirectory,
+                acceleration = acceleration,
                 availableMemoryBytes = memory.availMem,
                 availableMemoryBytesProvider = {
                     applicationContext.getSystemService(android.app.ActivityManager::class.java)
@@ -422,6 +427,7 @@ class PhotoUpscaleWorker(
         const val KEY_INPUT_URI = "photo_input_uri"
         const val KEY_OUTPUT_URI = "photo_output_uri"
         const val KEY_SCALE = "photo_scale"
+        const val KEY_ACCELERATION = "photo_acceleration_backend"
         const val KEY_PERCENT = "progress_percent"
         const val KEY_STATUS = "progress_status"
         const val KEY_COMPLETED_TILES = "completed_tiles"
