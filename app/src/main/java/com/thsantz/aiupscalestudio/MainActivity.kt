@@ -579,6 +579,7 @@ private fun StudioHome() {
                             appendLine("=== APARELHO / SISTEMA ===")
                             appendLine("Fabricante: ${device.manufacturer}")
                             appendLine("Modelo: ${device.model}")
+                            appendLine("SoC: ${listOf(device.socManufacturer, device.socModel).filter { it.isNotBlank() }.joinToString(" ").ifBlank { "não informado pelo Android" }}")
                             appendLine("Android: ${device.androidRelease} (API ${device.sdkInt})")
                             appendLine("Build fingerprint: ${android.os.Build.FINGERPRINT}")
                             appendLine("Security patch: ${android.os.Build.VERSION.SECURITY_PATCH}")
@@ -635,6 +636,7 @@ private fun StudioHome() {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text("Diagnóstico do aparelho", style = MaterialTheme.typography.titleLarge)
                 Text("${device.manufacturer} ${device.model}")
+                Text("SoC: ${listOf(device.socManufacturer, device.socModel).filter { it.isNotBlank() }.joinToString(" ").ifBlank { "Não informado" }}")
                 Text("Android ${device.androidRelease} (API ${device.sdkInt})")
                 Text("RAM total: ${"%.1f".format(device.ramGiB)} GB")
                 Text("RAM disponível: ${"%.1f".format(device.availableRamGiB)} GB")
@@ -645,7 +647,7 @@ private fun StudioHome() {
                 Text("Escala inicial recomendada: até ${recommendation.maxRecommendedScale}x")
                 Text("Tile sugerido: ${recommendation.preferredTileEdge}px")
                 recommendation.notes.forEach { Text("• $it", style = MaterialTheme.typography.bodySmall) }
-                Text("A detecção de Vulkan não garante suporte de cada modelo; o backend será validado individualmente.", style = MaterialTheme.typography.bodySmall)
+                Text("A detecção de Vulkan não garante suporte de cada modelo. NNAPI/XNNPACK indicam provedores registrados, não comprovam que todos os operadores rodaram na GPU/NPU.", style = MaterialTheme.typography.bodySmall)
             }
         }
         Text("O upscale fotográfico 4x usa inferência ONNX local e exporta PNG. O motor de vídeo ainda está em desenvolvimento.", style = MaterialTheme.typography.bodySmall)
